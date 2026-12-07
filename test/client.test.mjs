@@ -55,3 +55,42 @@ test('panel rpc namespace matches the host half', async () => {
   const nsHost = host.match(/export const PANEL_API_PREFIX = '([^']+)'/)?.[1]
   assert.equal(nsClient, nsHost.replace('/api/', ''))
 })
+
+test('client artifact ships the three chart components and the cache-hit tiers', () => {
+  assert.match(SOURCE, /function TrendChart\(/)
+  assert.match(SOURCE, /function ModelDonut\(/)
+  assert.match(SOURCE, /function cacheHitBar\(/)
+  // SVG chart geometry is hand-rolled (no chart library): arc + polyline helpers.
+  assert.match(SOURCE, /function arcPath\(/)
+  assert.match(SOURCE, /function linePath\(/)
+  // Cache-hit tier classes: green >=80, yellow 50-79, orange-red <50, none.
+  for (const tier of ['lss-hit-high', 'lss-hit-mid', 'lss-hit-low', 'lss-hit-none']) {
+    assert.ok(SOURCE.includes(tier), `cache tier ${tier} missing`)
+  }
+  // Trend chart series colors read theme aliases directly.
+  assert.match(SOURCE, /lss-line-in\{stroke:var\(--dsw-alias-brand-primary\)\}/)
+  assert.match(SOURCE, /lss-line-out\{stroke:var\(--dsw-alias-state-success-primary\)\}/)
+})
+
+test('client artifact offers cache-column sort and keeps the old div bars out', () => {
+  assert.match(SOURCE, /setSortByCache/)
+  assert.match(SOURCE, /sortedModels/)
+  assert.doesNotMatch(SOURCE, /lss-bars/)  // 0.10.0 div bar chart removed
+  assert.match(SOURCE, /lss-th-sortable/)
+})
+
+test('client artifact derives every color from alias tokens: zero literal hex, zero raw color-mix sources', () => {
+  const colorLiterals = SOURCE.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []
+  assert.equal(colorLiterals.length, 0, `found literal colors: ${colorLiterals.join(', ')}`)
+  // categorical palette + gradients + cache tiers all come from the four state/brand aliases
+  for (const token of ['brand-primary', 'state-success-primary', 'state-warning-primary', 'state-error-primary']) {
+    assert.ok(SOURCE.includes(`--dsw-alias-${token}`), `palette alias ${token} missing`)
+  }
+  assert.match(SOURCE, /color-mix\(in srgb/)
+})
+
+test('client artifact hover surfaces exist for trend tooltip and donut highlight', () => {
+  assert.match(SOURCE, /lss-tooltip/)
+  assert.match(SOURCE, /lss-crosshair/)
+  assert.match(SOURCE, /lss-slice-dim/)
+})

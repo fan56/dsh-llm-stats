@@ -86,6 +86,25 @@ test('byDay buckets billed tokens per local day, in order', () => {
   assert.equal(agg.byDay[0].tokens, 17)
 })
 
+test('byDay buckets carry the billedIn/out split; tokens keeps its legacy tin+out measure (0.10.1)', () => {
+  const records = [
+    record({ t: NOW, tin: 10, cr: 20, cw: 0, out: 5 }),                        // tokens 15, in 30, out 5
+    record({ step: 2, t: NOW, tin: 1, cr: 2, cw: 3, out: 4 }),                 // tokens 5, in 6, out 4
+    record({ step: 3, t: NOW - DAY, out: 7, tin: null, cr: null, cw: null }),  // tokens 7, in 0, out 7
+    record({ step: 4, t: NOW - DAY, tin: 9, cr: 0, cw: 0, out: null }),        // tokens 9, in 9, out 0
+  ]
+  const agg = aggregate(records, rangeWindow('week', NOW))
+  assert.equal(agg.byDay.length, 2)
+  const today = agg.byDay[1]
+  assert.equal(today.tokens, 20)          // legacy tin+out: 15 + 5
+  assert.equal(today.in, 36)              // billedIn: (10+20+0) + (1+2+3)
+  assert.equal(today.out, 9)              // 5 + 4
+  const yesterday = agg.byDay[0]
+  assert.equal(yesterday.tokens, 16)      // legacy tin+out: 7 + 9
+  assert.equal(yesterday.in, 9)
+  assert.equal(yesterday.out, 7)
+})
+
 test('foldWeekly collapses daily bars into Monday-aligned weeks', () => {
   const monday = midnight(NOW) - ((new Date(NOW).getDay() + 6) % 7) * DAY
   const byDay = [
@@ -98,4 +117,19 @@ test('foldWeekly collapses daily bars into Monday-aligned weeks', () => {
   assert.equal(weeks[0].t, monday)
   assert.equal(weeks[0].tokens, 15)
   assert.equal(weeks[1].tokens, 7)
+})
+
+test('foldWeekly carries the in/out split through the weekly fold (0.10.1)', () => {
+  const monday = midnight(NOW) - ((new Date(NOW).getDay() + 6) % 7) * DAY
+  const byDay = [
+    { t: monday, end: monday + DAY, tokens: 10, in: 7, out: 3 },
+    { t: monday + DAY, end: monday + 2 * DAY, tokens: 5, in: 2, out: 3 },
+    { t: monday + 8 * DAY, end: monday + 9 * DAY, tokens: 7, in: 7, out: 0 },
+  ]
+  const weeks = foldWeekly(byDay)
+  assert.equal(weeks.length, 2)
+  assert.equal(weeks[0].in, 9)
+  assert.equal(weeks[0].out, 6)
+  assert.equal(weeks[1].in, 7)
+  assert.equal(weeks[1].out, 0)
 })

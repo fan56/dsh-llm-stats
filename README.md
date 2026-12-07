@@ -39,6 +39,15 @@ Persistent LLM usage ledger for the [DeepSeek Harness](https://github.com/deepse
 
 dsh-tui-pi detects the table separators and renders the report through its markdown component as boxed tables; other surfaces (such as headless runs) show the raw markdown as-is.
 
+### Sidebar panel (web/desktop GUI)
+
+The sidebar "LLM usage" page in web/desktop clients reads the same ledger and renders it as charts:
+
+- **Trend** — SVG line/area chart: two colored series for input and output (theme brand/success colors) over a soft total gradient, with a hover crosshair and tooltip showing per-bucket in/out/total;
+- **Model share** — SVG donut: slices per model by billed input (falls back to output when nothing was billed), center total for the window, legend with per-model share, hover highlights the slice;
+- **Per-model cache hit** — colored bars inside the model table: green ≥80%, yellow 50–79%, orange-red <50%, neutral bar when nothing was billed; click the Cache column header to sort by hit rate;
+- Every color derives from the host theme tokens (`--dsw-alias-*` + `color-mix`) and adapts to light/dark themes; data loads on open and manual refresh only — the panel never polls.
+
 ## Install
 
 ```bash

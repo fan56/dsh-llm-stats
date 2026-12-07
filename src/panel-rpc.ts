@@ -89,8 +89,15 @@ export interface PanelReport {
     t: number
     /** Bucket end, epoch ms (exclusive). */
     end: number
-    /** Total billed tokens in the bucket. */
+    /**
+     * Legacy bucket measure: uncached input + output (TUI activity-bar
+     * semantics, unchanged since 0.10.0 — excludes cache read/write).
+     */
     tokens: number
+    /** Billed prompt-side input of the bucket (uncached + cache read + write). */
+    in: number
+    /** Output tokens of the bucket. */
+    out: number
   }>
 }
 

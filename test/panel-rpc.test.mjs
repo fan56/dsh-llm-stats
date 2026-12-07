@@ -12,7 +12,7 @@ import {
   parseClientRequestFallback,
   registerPanelRpc,
 } from '../lib/panel-rpc.js'
-import { aggregate, rangeWindow } from '../lib/aggregate.js'
+import { aggregate, foldWeekly, rangeWindow } from '../lib/aggregate.js'
 
 const SID = '22222222-2222-2222-2222-222222222222'
 const NOW = new Date('2026-09-01T12:00:00').getTime()
@@ -152,7 +152,13 @@ test('report returns numeric aggregates matching the upstream aggregate output',
     assert.equal(glm.billedIn, 1050)
     assert.equal(glm.cacheHit, Math.round(900 / 1050 * 100))
     assert.equal(report.perDay.length, 1)
+    // Legacy tokens measure (tin+out) unchanged from 0.10.0.
     assert.equal(report.perDay[0].tokens, 110 + 25)
+    // 0.10.1: bucket in/out split mirrors the upstream BarRow exactly.
+    assert.equal(report.perDay[0].in, agg.byDay[0].in)
+    assert.equal(report.perDay[0].out, agg.byDay[0].out)
+    assert.equal(report.perDay[0].in, 110 + 900 + 50) // billedIn measure
+    assert.equal(report.perDay[0].out, 25)
   } finally {
     h.cleanup()
   }
@@ -171,6 +177,13 @@ test('weekly fold applies to long ranges and daily bars stay for short ones', as
     assert.equal(week.perDay[0].end - week.perDay[0].t, 86_400_000)
     const year = await fetchReport('12m')
     assert.equal(year.perDay[0].end - year.perDay[0].t, 7 * 86_400_000)
+    // 0.10.1: the weekly fold carries the in/out split through.
+    assert.equal(typeof year.perDay[0].in, 'number')
+    assert.equal(typeof year.perDay[0].out, 'number')
+    const yearAgg = aggregate(h.store.readAll(), rangeWindow('12m', NOW))
+    const yearFolded = foldWeekly(yearAgg.byDay)
+    assert.equal(year.perDay[0].in, yearFolded[0].in)
+    assert.equal(year.perDay[0].out, yearFolded[0].out)
   } finally {
     h.cleanup()
   }

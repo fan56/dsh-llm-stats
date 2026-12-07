@@ -1,7 +1,7 @@
 {
   "name": "@aiwayds/dsh-llm-stats",
-  "version": "0.10.0",
-  "description": "dsh plugin: persistent whole-machine LLM usage ledger with a markdown /llm-stats report and a sidebar usage panel (tokens, cache hit, model/tool time, per-day bars)",
+  "version": "0.10.1",
+  "description": "dsh plugin: persistent whole-machine LLM usage ledger with a markdown /llm-stats report and a sidebar usage panel (trend line chart, model donut, per-model cache-hit bars)",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
