@@ -27,6 +27,7 @@ import { StatsStore, resolveStoreDir } from './store.ts'
 import { aggregate, rangeWindow } from './aggregate.ts'
 import { renderBackfillSummary, renderHelp, renderReport } from './render.ts'
 import { RANGES, resolveRangeKey, type ResolvedConfig } from './types.ts'
+import { registerPanelRpc } from './panel-rpc.ts'
 
 export { SessionFold } from './fold.ts'
 export { StatsStore, parseRecords, dedupeRecords, resolveStoreDir, STORE_DIR_NAME } from './store.ts'
@@ -183,4 +184,15 @@ export function apply(ctx: Context, config: Config = {}, internals: Internals = 
     clearTimeout(firstCompact)
     store.close()
   }, 'dsh-llm-stats: stop compaction timers and close the ledger')
+
+  // ---- Web panel data plane ----
+  // The client half (lib/client.js) mounts the sidebar entry and the main
+  // panel. Routes reuse the same live store/now snapshot created above, so a
+  // panel request and a /llm-stats invocation report one ledger. The
+  // delayed-service pattern keeps bare harnesses and hosts without a
+  // connection service working while registering as soon as it appears;
+  // `inject?.` keeps seams without the dynamic-scope helper mounting too.
+  ctx.inject?.(['connection'], (cctx: Context) => {
+    registerPanelRpc(cctx, { store, now })
+  })
 }

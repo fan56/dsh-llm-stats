@@ -5,6 +5,16 @@ All notable changes to dsh-llm-stats are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07
+
+### Added
+- **Sidebar usage panel (web + desktop clients).** A `lib/client.js` classic-script artifact registers the `sidebar.panellist` entry (`LLM 用量`, order 80) and the keyed `main` panel; the page offers the six shipped ranges (day/week/month/3m/6m/12m), token totals with cache hit, model/tool time, TTFT and decode throughput cards, per-day/per-week bars, and the per-model table. Copy is bilingual (zh/en) through the Client locale service; every color reads the `--dsw-alias-*` theme tokens; data loads on first open and manual refresh only — the panel never polls the host.
+- **Panel data plane.** `lib/panel-rpc.js` serves exact `/api/llm-stats/report` (`{ range }` → numeric totals/perModel/perDay, weekly fold past 92 days) and `/api/llm-stats/ledger` (`{ steps, earliest }`) routes, registered through `ctx.inject(['connection'])` with the same live store the `/llm-stats` command reads. The `client-request` envelope is validated with the official `clientRequestSchema` when resolvable and a structural fallback otherwise; hosts without a connection service skip registration silently.
+- **Tests.** `test/panel-rpc.test.mjs` (8) asserts aggregate values against the upstream `aggregate()`, envelope rejections (415/400/invalid range/unknown range), and the weekly fold; `test/client.test.mjs` (6) asserts the artifact's classic-script shape, sanctioned slot registrations, six-range coverage, theme-token-only styling, bilingual dictionary parity, and the RPC namespace pairing. Full suite 71 pass / 0 fail.
+
+### Changed
+- **package.json**: version 0.10.0; `exports` now declares `.` (types+default), `./client`, and `./locale/*.json`; `dsh.client` declares `platform: "web"` with `ui-layout`/`ui-sidebar`/`client-connection` injects; description mentions the sidebar panel.
+
 ### Added
 - **npm packaged upgrade regression test.** `test/packaged-upgrade.test.mjs` installs the published 0.9.0 baseline in a scratch consumer, packs the repo, then upgrades that consumer to the tarball and asserts the package carries no `preinstall`/`install`/`postinstall` hook, still ships its bundle patch and entry, and leaves the consumer tree untouched — the pnpm 11 `strictDepBuilds` / `ERR_PNPM_IGNORED_BUILDS` class (see dsh-subagent-registry#10). No product change.
 

@@ -1,12 +1,20 @@
 {
   "name": "@aiwayds/dsh-llm-stats",
-  "version": "0.9.0",
-  "description": "dsh plugin: persistent whole-machine LLM usage ledger with a markdown /llm-stats report (GFM tables + emoji: tokens, cache hit, model/tool time, per-day bars)",
+  "version": "0.10.0",
+  "description": "dsh plugin: persistent whole-machine LLM usage ledger with a markdown /llm-stats report and a sidebar usage panel (tokens, cache hit, model/tool time, per-day bars)",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "icon": "./icon.svg",
   "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -32,10 +40,10 @@
     "locale/*.json"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"const{copyFileSync}=require('node:fs');copyFileSync('src/client.js','lib/client.js');console.log('copied src/client.js -> lib/client.js')\"",
     "check": "tsc --noEmit -p tsconfig.json",
     "pretest": "npm run build",
-    "test": "node --test test/fold.test.mjs test/aggregate.test.mjs test/render.test.mjs test/store.test.mjs test/plugin.test.mjs test/backfill.test.mjs && node test/packaged-upgrade.test.mjs",
+    "test": "node --test test/fold.test.mjs test/aggregate.test.mjs test/render.test.mjs test/store.test.mjs test/plugin.test.mjs test/backfill.test.mjs test/panel-rpc.test.mjs test/client.test.mjs && node test/packaged-upgrade.test.mjs",
     "smoke": "node scripts/smoke-boot.mjs"
   },
   "peerDependencies": {
@@ -63,6 +71,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-connection"
+      ]
     }
   },
   "author": "fliu56",
