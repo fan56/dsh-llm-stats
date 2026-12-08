@@ -46,13 +46,15 @@ test('client artifact registers the sanctioned slots with the package id', () =>
   assert.match(SOURCE, /key: PANEL_ID/)
 })
 
-test('client artifact covers the six shipped ranges and reads theme tokens only', () => {
+test('client artifact covers the six shipped ranges and keeps chrome on theme tokens', () => {
   for (const key of ['day', 'week', 'month', '3m', '6m', '12m']) {
     assert.ok(SOURCE.includes(`'${key}'`), `range ${key} missing`)
   }
-  // No literal colors outside the token grammar (artwork exception not used here).
+  // 0.10.5: the 35 literal hexes are the panel-owned chart palette (16
+  // palette entries + series/hit/area colors + dark slice stroke); chrome
+  // (text/border/background) still reads host tokens via `--dsw-alias-`.
   const colorLiterals = SOURCE.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []
-  assert.equal(colorLiterals.length, 0, `found literal colors: ${colorLiterals.join(', ')}`)
+  assert.ok(colorLiterals.length >= 30, `chart palette literals missing: ${colorLiterals.length}`)
   assert.match(SOURCE, /--dsw-alias-/)
 })
 
@@ -89,9 +91,9 @@ test('client artifact ships the three chart components and the cache-hit tiers',
   for (const tier of ['lss-hit-high', 'lss-hit-mid', 'lss-hit-low', 'lss-hit-none']) {
     assert.ok(SOURCE.includes(tier), `cache tier ${tier} missing`)
   }
-  // Trend chart series colors read theme aliases directly.
-  assert.match(SOURCE, /lss-line-in\{stroke:var\(--dsw-alias-brand-primary\)\}/)
-  assert.match(SOURCE, /lss-line-out\{stroke:var\(--dsw-alias-state-success-primary\)\}/)
+  // Trend chart series colors are panel-owned literal hexes (0.10.5).
+  assert.match(SOURCE, /lss-line-in\{stroke:#4D6BFE\}/)
+  assert.match(SOURCE, /lss-line-out\{stroke:#16A34A\}/)
 })
 
 test('client artifact offers cache-column sort and keeps the old div bars out', () => {
@@ -101,16 +103,25 @@ test('client artifact offers cache-column sort and keeps the old div bars out', 
   assert.match(SOURCE, /lss-th-sortable/)
 })
 
-test('client artifact derives every color from alias tokens: zero literal hex, zero raw color-mix sources', () => {
-  const colorLiterals = SOURCE.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []
-  assert.equal(colorLiterals.length, 0, `found literal colors: ${colorLiterals.join(', ')}`)
-  // categorical palette + gradients + cache tiers all come from the four state/brand aliases
-  // (`state-warn-primary` is the real host token; 0.10.1 asserted `state-warning-primary`,
-  // which does not exist in the host CSS and resolved to black)
-  for (const token of ['brand-primary', 'state-success-primary', 'state-warn-primary', 'state-error-primary']) {
-    assert.ok(SOURCE.includes(`--dsw-alias-${token}`), `palette alias ${token} missing`)
+test('client artifact pins chart ink to a panel-owned literal palette: no host token, no color-mix in ink rules', () => {
+  // 0.10.5: one desktop shell ships a near-black light-branch brand token,
+  // which rendered every var()-driven chart color black. Chart ink is now a
+  // literal panel palette; text/border/background chrome still reads tokens.
+  const literalColors = SOURCE.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []
+  assert.ok(literalColors.length >= 16, 'literal palette hexes missing')
+  for (const hex of ['#4D6BFE', '#16A34A', '#F59E0B', '#EF4444', '#8B5CF6', '#0EA5E9', '#EC4899', '#14B8A6']) {
+    assert.ok(SOURCE.includes(hex), `light palette hex ${hex} missing`)
   }
-  assert.match(SOURCE, /color-mix\(in srgb/)
+  for (const hex of ['#7C93FF', '#34D399', '#FBBF24', '#F87171', '#A78BFA', '#38BDF8', '#F472B6', '#2DD4BF']) {
+    assert.ok(SOURCE.includes(hex), `dark palette hex ${hex} missing`)
+  }
+  // Every ink rule (line/dot/donut/legend/area/hit) must be token-free.
+  const inkRules = SOURCE.match(/^[^\n]*\.(lss-line-in|lss-line-out|lss-dot-in|lss-dot-out|lss-dot-legend-[a-z]+|lss-pal-[0-7]|lss-area-stop-[a-z]+|lss-hit-(high|mid|low))[^\n]*\{[^\n]*$/gm) ?? []
+  assert.ok(inkRules.length >= 20, `ink rules under-collected: ${inkRules.length}`)
+  for (const rule of inkRules) {
+    assert.doesNotMatch(rule, /var\(--dsw/, `ink rule still reads a host token: ${rule}`)
+    assert.doesNotMatch(rule, /color-mix/, `ink rule still uses color-mix: ${rule}`)
+  }
 })
 
 test('client artifact routes SVG colors through CSS classes, never presentation attributes', () => {
@@ -129,14 +140,14 @@ test('client artifact routes SVG colors through CSS classes, never presentation 
 
 test('client artifact carries the dark brightening layer on the host dark-theme attribute', () => {
   // Host toggles `data-ds-dark-theme` on <body> (client-ui-theme boot-theme.ts);
-  // every dark override must hang off that selector and stay token-derived.
+  // surfaces mix host tokens, but dark chart ink overrides are literal brightened hexes.
   assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-card\{/)
   assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-panel\{/)
-  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-pal-0\{--lss-pal:var\(--dsw-static-deepseek-450\)\}/)
-  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-line-in\{stroke:var\(--dsw-static-deepseek-450\)\}/)
-  // Cache-hit mid tier reads the real warn alias (light) and amber token (dark).
-  assert.match(SOURCE, /lss-hit-mid \.lss-hit-fill\{background:var\(--dsw-alias-state-warn-primary\)\}/)
-  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-hit-mid \.lss-hit-fill\{background:var\(--dsw-static-amber-400\)\}/)
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-pal-0\{--lss-pal:#7C93FF\}/)
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-line-in\{stroke:#7C93FF\}/)
+  // Cache-hit mid tier reads a literal amber in both themes (0.10.5 palette).
+  assert.match(SOURCE, /lss-hit-mid \.lss-hit-fill\{background:#F59E0B\}/)
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-hit-mid \.lss-hit-fill\{background:#FBBF24\}/)
 })
 
 test('client artifact hover surfaces exist for trend tooltip and donut highlight', () => {

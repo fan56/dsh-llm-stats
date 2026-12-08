@@ -21,9 +21,13 @@
  * Artifact form: this is a global IIFE — no imports, no exports, no bundler.
  * React comes from the browser module table (`require('react')`); styles are
  * a scoped stylesheet registered in `apply` and removed with the plugin
- * fiber; every color reads the host theme tokens (`--dsw-alias-*`). Copy is
- * bilingual (zh/en) through the Client locale service; English stays in
- * sentence case.
+ * fiber. Chart ink (lines, dots, slices, swatches, gradient stops, hit
+ * fills) is a panel-owned literal palette (`.lss-pal-N` + fixed hex), never
+ * host theme tokens — a desktop shell ships a near-black light-branch brand
+ * token, which rendered every var()-driven chart color black before 0.10.5.
+ * Text, borders, and backgrounds still read the host theme tokens
+ * (`--dsw-alias-*`). Copy is bilingual (zh/en) through the Client locale
+ * service; English stays in sentence case.
  */
 void (function llmStatsPanel() {
   /** Package name; also the id this Client artifact must register its factory under. */
@@ -619,21 +623,21 @@ void (function llmStatsPanel() {
 .lss-axisline{stroke:color-mix(in srgb,var(--dsw-alias-label-secondary) 35%,transparent);stroke-width:1}
 .lss-tick{fill:var(--dsw-alias-label-tertiary);font-size:11px;font-variant-numeric:tabular-nums}
 .lss-line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.lss-line-in{stroke:var(--dsw-alias-brand-primary)}
-.lss-line-out{stroke:var(--dsw-alias-state-success-primary)}
+.lss-line-in{stroke:#4D6BFE}
+.lss-line-out{stroke:#16A34A}
 .lss-crosshair{stroke:color-mix(in srgb,var(--dsw-alias-label-secondary) 45%,transparent);stroke-width:1;stroke-dasharray:3 3}
 .lss-dot{stroke:var(--dsw-alias-bg-layer-1);stroke-width:1.5}
-.lss-dot-in{fill:var(--dsw-alias-brand-primary)}
-.lss-dot-out{fill:var(--dsw-alias-state-success-primary)}
+.lss-dot-in{fill:#4D6BFE}
+.lss-dot-out{fill:#16A34A}
 .lss-tooltip{position:absolute;top:8px;transform:translateX(-50%);pointer-events:none;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-border-l3) 70%,transparent);border-radius:var(--dsw-radius-md);padding:8px 10px;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-primary);white-space:nowrap;box-shadow:0 4px 16px color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent)}
 .lss-tooltip-date{font-weight:600;margin-bottom:4px;color:var(--dsw-alias-label-primary)}
 .lss-tooltip-row{display:flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .lss-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .lss-legend-item{display:flex;align-items:center;gap:6px}
 .lss-dot-legend{width:10px;height:10px;border-radius:50%;flex:none}
-.lss-dot-legend-in{background:var(--dsw-alias-brand-primary)}
-.lss-dot-legend-out{background:var(--dsw-alias-state-success-primary)}
-.lss-dot-legend-area{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 25%,transparent)}
+.lss-dot-legend-in{background:#4D6BFE}
+.lss-dot-legend-out{background:#16A34A}
+.lss-dot-legend-area{background:rgba(77,107,254,0.25)}
 .lss-empty-inline{padding:24px;text-align:center;font-size:12px;color:var(--dsw-alias-label-tertiary);border:1px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md)}
 .lss-donut-wrap{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
 .lss-donut{width:200px;height:200px;flex:none}
@@ -651,9 +655,9 @@ void (function llmStatsPanel() {
 .lss-hit{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .lss-hit-track{width:72px;height:8px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);overflow:hidden;flex:none}
 .lss-hit-fill{display:block;height:100%;border-radius:4px}
-.lss-hit-high .lss-hit-fill{background:var(--dsw-alias-state-success-primary)}
-.lss-hit-mid .lss-hit-fill{background:var(--dsw-alias-state-warn-primary)}
-.lss-hit-low .lss-hit-fill{background:var(--dsw-alias-state-error-primary)}
+.lss-hit-high .lss-hit-fill{background:#16A34A}
+.lss-hit-mid .lss-hit-fill{background:#F59E0B}
+.lss-hit-low .lss-hit-fill{background:#EF4444}
 .lss-hit-value{font-size:12px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);min-width:34px;text-align:right}
 .lss-hit-none{color:var(--dsw-alias-label-tertiary)}
 .lss-hit-cell{min-width:120px}
@@ -664,28 +668,33 @@ void (function llmStatsPanel() {
 .lss-num{text-align:right;font-variant-numeric:tabular-nums}
 .lss-model{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
 /* Categorical palette, light baseline: eight .lss-pal-N classes each pin
-   --lss-pal; consumers read it so SVG stays out of presentation attributes
-   (Chromium does not resolve var() there). NOTE: no backticks in this
-   stylesheet — PANEL_CSS is a template literal, a stray backtick closes it
-   and breaks the whole artifact (the 0.10.1-0.10.2 shipped-broken lesson). */
-.lss-pal-0{--lss-pal:var(--dsw-alias-brand-primary)}
-.lss-pal-1{--lss-pal:var(--dsw-alias-state-success-primary)}
-.lss-pal-2{--lss-pal:var(--dsw-alias-state-warn-primary)}
-.lss-pal-3{--lss-pal:var(--dsw-alias-state-error-primary)}
-.lss-pal-4{--lss-pal:color-mix(in srgb,var(--dsw-alias-brand-primary) 60%,var(--dsw-alias-state-success-primary))}
-.lss-pal-5{--lss-pal:color-mix(in srgb,var(--dsw-alias-state-success-primary) 60%,var(--dsw-alias-state-warn-primary))}
-.lss-pal-6{--lss-pal:color-mix(in srgb,var(--dsw-alias-brand-primary) 60%,var(--dsw-alias-state-error-primary))}
-.lss-pal-7{--lss-pal:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 60%,var(--dsw-alias-state-error-primary))}
+   a literal hex --lss-pal. Chart ink never reads host tokens: one desktop
+   shell ships a near-black light-branch brand token, which turned every
+   var()-driven chart color black (the 0.10.5 lesson). Consumers read the
+   custom property so SVG stays out of presentation attributes (Chromium
+   does not resolve var() there). NOTE: no backticks in this stylesheet —
+   PANEL_CSS is a template literal, a stray backtick closes it and breaks
+   the whole artifact (the 0.10.1-0.10.2 shipped-broken lesson). */
+.lss-pal-0{--lss-pal:#4D6BFE}
+.lss-pal-1{--lss-pal:#16A34A}
+.lss-pal-2{--lss-pal:#F59E0B}
+.lss-pal-3{--lss-pal:#EF4444}
+.lss-pal-4{--lss-pal:#8B5CF6}
+.lss-pal-5{--lss-pal:#0EA5E9}
+.lss-pal-6{--lss-pal:#EC4899}
+.lss-pal-7{--lss-pal:#14B8A6}
 .lss-slice{fill:var(--lss-pal)}
 .lss-swatch{background:var(--lss-pal)}
-/* Trend area gradient stops must live in CSS: SVG stop-color attributes
-   cannot resolve var()/color-mix() and fall back to black. */
-.lss-area-stop-top{stop-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 25%,transparent)}
-.lss-area-stop-bottom{stop-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 0%,transparent)}
+/* Trend area gradient stops must live in CSS as literal rgba: SVG
+   stop-color attributes cannot resolve var()/color-mix() and fall back to
+   black, and a host token would re-import the near-black risk. */
+.lss-area-stop-top{stop-color:rgba(77,107,254,0.25)}
+.lss-area-stop-bottom{stop-color:rgba(77,107,254,0)}
 /* Dark brightening layer. The host toggles data-ds-dark-theme on <body>
-   (boot-theme.ts) and there --dsw-alias-brand-primary is near-white, so
-   this layer re-tints surfaces with the saturated DeepSeek palette tokens
-   and lifts panels off the near-black canvas. Light theme is untouched. */
+   (boot-theme.ts). Surfaces mix with host background tokens as before,
+   but every chart ink override below is a literal brightened hex — same
+   decoupling as the light palette, no host token, no color-mix. Light
+   theme chrome stays untouched. */
 body[data-ds-dark-theme] .lss-panel{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 4%,var(--dsw-alias-bg-layer-base,transparent))}
 body[data-ds-dark-theme] .lss-topbar{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 3%,var(--dsw-alias-bg-layer-1))}
 body[data-ds-dark-theme] .lss-card{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 6%,var(--dsw-alias-bg-layer-1));border-color:color-mix(in srgb,var(--dsw-static-deepseek-450) 22%,transparent)}
@@ -693,26 +702,26 @@ body[data-ds-dark-theme] .lss-note{background:color-mix(in srgb,var(--dsw-static
 body[data-ds-dark-theme] .lss-refresh{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 8%,var(--dsw-alias-bg-layer-2))}
 body[data-ds-dark-theme] .lss-gridline{stroke:color-mix(in srgb,var(--dsw-alias-label-tertiary) 28%,transparent)}
 body[data-ds-dark-theme] .lss-axisline{stroke:color-mix(in srgb,var(--dsw-alias-label-secondary) 45%,transparent)}
-body[data-ds-dark-theme] .lss-line-in{stroke:var(--dsw-static-deepseek-450)}
-body[data-ds-dark-theme] .lss-line-out{stroke:var(--dsw-static-green-400)}
-body[data-ds-dark-theme] .lss-dot-in{fill:var(--dsw-static-deepseek-450)}
-body[data-ds-dark-theme] .lss-dot-out{fill:var(--dsw-static-green-400)}
-body[data-ds-dark-theme] .lss-dot-legend-in{background:var(--dsw-static-deepseek-450)}
-body[data-ds-dark-theme] .lss-dot-legend-out{background:var(--dsw-static-green-400)}
-body[data-ds-dark-theme] .lss-dot-legend-area{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 30%,transparent)}
-body[data-ds-dark-theme] .lss-area-stop-top{stop-color:color-mix(in srgb,var(--dsw-static-deepseek-450) 30%,transparent)}
-body[data-ds-dark-theme] .lss-slice{stroke:color-mix(in srgb,var(--dsw-static-deepseek-450) 10%,var(--dsw-alias-bg-layer-1))}
-body[data-ds-dark-theme] .lss-pal-0{--lss-pal:var(--dsw-static-deepseek-450)}
-body[data-ds-dark-theme] .lss-pal-1{--lss-pal:var(--dsw-static-green-500)}
-body[data-ds-dark-theme] .lss-pal-2{--lss-pal:var(--dsw-static-amber-400)}
-body[data-ds-dark-theme] .lss-pal-3{--lss-pal:var(--dsw-static-violet-400)}
-body[data-ds-dark-theme] .lss-pal-4{--lss-pal:var(--dsw-static-blue-450)}
-body[data-ds-dark-theme] .lss-pal-5{--lss-pal:var(--dsw-static-red-400)}
-body[data-ds-dark-theme] .lss-pal-6{--lss-pal:color-mix(in srgb,var(--dsw-static-deepseek-450) 55%,var(--dsw-static-violet-400))}
-body[data-ds-dark-theme] .lss-pal-7{--lss-pal:color-mix(in srgb,var(--dsw-static-amber-400) 55%,var(--dsw-static-green-400))}
-body[data-ds-dark-theme] .lss-hit-high .lss-hit-fill{background:var(--dsw-static-green-500)}
-body[data-ds-dark-theme] .lss-hit-mid .lss-hit-fill{background:var(--dsw-static-amber-400)}
-body[data-ds-dark-theme] .lss-hit-low .lss-hit-fill{background:var(--dsw-static-red-400)}
+body[data-ds-dark-theme] .lss-line-in{stroke:#7C93FF}
+body[data-ds-dark-theme] .lss-line-out{stroke:#34D399}
+body[data-ds-dark-theme] .lss-dot-in{fill:#7C93FF}
+body[data-ds-dark-theme] .lss-dot-out{fill:#34D399}
+body[data-ds-dark-theme] .lss-dot-legend-in{background:#7C93FF}
+body[data-ds-dark-theme] .lss-dot-legend-out{background:#34D399}
+body[data-ds-dark-theme] .lss-dot-legend-area{background:rgba(124,147,255,0.30)}
+body[data-ds-dark-theme] .lss-area-stop-top{stop-color:rgba(124,147,255,0.30)}
+body[data-ds-dark-theme] .lss-slice{stroke:#141726}
+body[data-ds-dark-theme] .lss-pal-0{--lss-pal:#7C93FF}
+body[data-ds-dark-theme] .lss-pal-1{--lss-pal:#34D399}
+body[data-ds-dark-theme] .lss-pal-2{--lss-pal:#FBBF24}
+body[data-ds-dark-theme] .lss-pal-3{--lss-pal:#F87171}
+body[data-ds-dark-theme] .lss-pal-4{--lss-pal:#A78BFA}
+body[data-ds-dark-theme] .lss-pal-5{--lss-pal:#38BDF8}
+body[data-ds-dark-theme] .lss-pal-6{--lss-pal:#F472B6}
+body[data-ds-dark-theme] .lss-pal-7{--lss-pal:#2DD4BF}
+body[data-ds-dark-theme] .lss-hit-high .lss-hit-fill{background:#34D399}
+body[data-ds-dark-theme] .lss-hit-mid .lss-hit-fill{background:#FBBF24}
+body[data-ds-dark-theme] .lss-hit-low .lss-hit-fill{background:#F87171}
 body[data-ds-dark-theme] .lss-hit-track{background:color-mix(in srgb,var(--dsw-alias-label-tertiary) 22%,transparent)}
 `;
 
