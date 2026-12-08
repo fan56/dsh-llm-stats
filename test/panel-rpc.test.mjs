@@ -151,6 +151,11 @@ test('report returns numeric aggregates matching the upstream aggregate output',
     const glm = report.perModel.find(m => m.model === 'glm-4.6')
     assert.equal(glm.billedIn, 1050)
     assert.equal(glm.cacheHit, Math.round(900 / 1050 * 100))
+    // 0.10.4: per-model steps serialize (the panel's By-model table renders
+    // them; missing field rendered "undefined" in 0.10.0-0.10.3).
+    assert.equal(glm.steps, 1)
+    assert.equal(report.perModel.find(m => m.model === 'deepseek-v4').steps, 1)
+    assert.equal(report.perModel.reduce((sum, m) => sum + m.steps, 0), report.totals.steps)
     assert.equal(report.perDay.length, 1)
     // Legacy tokens measure (tin+out) unchanged from 0.10.0.
     assert.equal(report.perDay[0].tokens, 110 + 25)

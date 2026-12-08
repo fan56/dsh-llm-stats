@@ -71,6 +71,8 @@ export interface PanelReport {
   /** Per-model rows, billed tokens descending, usageless rows dropped. */
   perModel: Array<{
     model: string
+    /** Ledger steps billed to the model (totals.steps partitions by model). */
+    steps: number
     tin: number
     cr: number
     cw: number
@@ -211,6 +213,7 @@ export function buildPanelReport(range: RangeKey, agg: RangeAggregate): PanelRep
       .filter(row => row.requests > 0 || row.tin + row.cr + row.cw + row.out > 0)
       .map(row => ({
         model: row.model,
+        steps: row.steps,
         tin: row.tin,
         cr: row.cr,
         cw: row.cw,
