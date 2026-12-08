@@ -253,25 +253,14 @@ void (function llmStatsPanel() {
           note === undefined ? null : h('div', { className: 'lss-stat-note' }, note));
       }
 
-      /** Categorical palette: fixed alias-token order; loops with mix variants past four. */
-      const PALETTE = [
-        { token: 'var(--dsw-alias-brand-primary)' },
-        { token: 'var(--dsw-alias-state-success-primary)' },
-        { token: 'var(--dsw-alias-state-warning-primary)' },
-        { token: 'var(--dsw-alias-state-error-primary)' },
-        { mix: ['var(--dsw-alias-brand-primary)', 'var(--dsw-alias-state-success-primary)', 40] },
-        { mix: ['var(--dsw-alias-state-success-primary)', 'var(--dsw-alias-state-warning-primary)', 40] },
-        { mix: ['var(--dsw-alias-brand-primary)', 'var(--dsw-alias-state-error-primary)', 40] },
-        { mix: ['var(--dsw-alias-state-warning-primary)', 'var(--dsw-alias-state-error-primary)', 40] },
-      ];
-
-      /** CSS color string for palette index i (token or color-mix derivation). */
-      function paletteColor(i) {
-        const entry = PALETTE[i % PALETTE.length];
-        if (entry.token !== undefined) return entry.token;
-        const [a, b, share] = entry.mix;
-        return `color-mix(in srgb, ${a} ${share}%, ${b})`;
-      }
+      /**
+       * Categorical palette size. Colors live in CSS as `.lss-pal-0..7`
+       * classes (each sets `--lss-pal`) so the dark brightening layer can
+       * override them without re-reading tokens from JS. SVG presentation
+       * attributes do not resolve `var()`/`color-mix()` in Chromium, so
+       * every chart color must route through a CSS rule.
+       */
+      const PALETTE_SIZE = 8;
 
       /** Largest round tick ≤ max for the y axis (1/2/5×10^k grammar). */
       function niceCeil(max) {
@@ -361,8 +350,8 @@ void (function llmStatsPanel() {
           },
             h('defs', null,
               h('linearGradient', { id: 'lss-area-grad', x1: 0, y1: 0, x2: 0, y2: 1 },
-                h('stop', { offset: '0%', stopColor: 'color-mix(in srgb, var(--dsw-alias-brand-primary) 25%, transparent)' }),
-                h('stop', { offset: '100%', stopColor: 'color-mix(in srgb, var(--dsw-alias-brand-primary) 0%, transparent)' }))),
+                h('stop', { offset: '0%', className: 'lss-area-stop-top' }),
+                h('stop', { offset: '100%', className: 'lss-area-stop-bottom' }))),
             ...ticks.map((v) => h('g', { key: v },
               h('line', { x1: PAD_L, x2: W - PAD_R, y1: y(v), y2: y(v), className: 'lss-gridline' }),
               h('text', { x: PAD_L - 8, y: y(v) + 4, className: 'lss-tick lss-tick-y', textAnchor: 'end' }, formatTokens(v)))),
@@ -427,8 +416,7 @@ void (function llmStatsPanel() {
             ...slices.map((slice, i) => h('path', {
               key: slice.row.model,
               d: arcPath(CX, CY, R0, R1, slice.a0, slice.a1),
-              className: hover === null ? 'lss-slice' : hover === i ? 'lss-slice lss-slice-active' : 'lss-slice lss-slice-dim',
-              style: { fill: paletteColor(i) },
+              className: hover === null ? `lss-slice lss-pal-${i % PALETTE_SIZE}` : hover === i ? `lss-slice lss-slice-active lss-pal-${i % PALETTE_SIZE}` : `lss-slice lss-slice-dim lss-pal-${i % PALETTE_SIZE}`,
               onMouseEnter: () => setHover(i),
               onMouseLeave: () => setHover(null),
             })),
@@ -441,7 +429,7 @@ void (function llmStatsPanel() {
               onMouseEnter: () => setHover(i),
               onMouseLeave: () => setHover(null),
             },
-              h('span', { className: 'lss-swatch', style: { background: paletteColor(i) } }),
+              h('span', { className: `lss-swatch lss-pal-${i % PALETTE_SIZE}` }),
               h('span', { className: 'lss-donut-legend-name' }, slice.row.model),
               h('span', { className: 'lss-donut-legend-share' }, t('legendShare', { share: String(slice.share) }))))));
       }
@@ -664,7 +652,7 @@ void (function llmStatsPanel() {
 .lss-hit-track{width:72px;height:8px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);overflow:hidden;flex:none}
 .lss-hit-fill{display:block;height:100%;border-radius:4px}
 .lss-hit-high .lss-hit-fill{background:var(--dsw-alias-state-success-primary)}
-.lss-hit-mid .lss-hit-fill{background:var(--dsw-alias-state-warning-primary)}
+.lss-hit-mid .lss-hit-fill{background:var(--dsw-alias-state-warn-primary)}
 .lss-hit-low .lss-hit-fill{background:var(--dsw-alias-state-error-primary)}
 .lss-hit-value{font-size:12px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);min-width:34px;text-align:right}
 .lss-hit-none{color:var(--dsw-alias-label-tertiary)}
@@ -675,6 +663,55 @@ void (function llmStatsPanel() {
 .lss-table tr:last-child td{border-bottom:none}
 .lss-num{text-align:right;font-variant-numeric:tabular-nums}
 .lss-model{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+/* Categorical palette, light baseline: eight `.lss-pal-*` classes each pin
+   `--lss-pal`; consumers read it so SVG stays out of presentation attributes
+   (Chromium does not resolve var() there). */
+.lss-pal-0{--lss-pal:var(--dsw-alias-brand-primary)}
+.lss-pal-1{--lss-pal:var(--dsw-alias-state-success-primary)}
+.lss-pal-2{--lss-pal:var(--dsw-alias-state-warn-primary)}
+.lss-pal-3{--lss-pal:var(--dsw-alias-state-error-primary)}
+.lss-pal-4{--lss-pal:color-mix(in srgb,var(--dsw-alias-brand-primary) 60%,var(--dsw-alias-state-success-primary))}
+.lss-pal-5{--lss-pal:color-mix(in srgb,var(--dsw-alias-state-success-primary) 60%,var(--dsw-alias-state-warn-primary))}
+.lss-pal-6{--lss-pal:color-mix(in srgb,var(--dsw-alias-brand-primary) 60%,var(--dsw-alias-state-error-primary))}
+.lss-pal-7{--lss-pal:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 60%,var(--dsw-alias-state-error-primary))}
+.lss-slice{fill:var(--lss-pal)}
+.lss-swatch{background:var(--lss-pal)}
+/* Trend area gradient stops must live in CSS: SVG stop-color attributes
+   cannot resolve var()/color-mix() and fall back to black. */
+.lss-area-stop-top{stop-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 25%,transparent)}
+.lss-area-stop-bottom{stop-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 0%,transparent)}
+/* Dark brightening layer. The host toggles `data-ds-dark-theme` on <body>
+   (boot-theme.ts) and there `--dsw-alias-brand-primary` is near-white, so
+   this layer re-tints surfaces with the saturated DeepSeek palette tokens
+   and lifts panels off the near-black canvas. Light theme is untouched. */
+body[data-ds-dark-theme] .lss-panel{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 4%,var(--dsw-alias-bg-layer-base,transparent))}
+body[data-ds-dark-theme] .lss-topbar{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 3%,var(--dsw-alias-bg-layer-1))}
+body[data-ds-dark-theme] .lss-card{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 6%,var(--dsw-alias-bg-layer-1));border-color:color-mix(in srgb,var(--dsw-static-deepseek-450) 22%,transparent)}
+body[data-ds-dark-theme] .lss-note{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 6%,var(--dsw-alias-bg-layer-1))}
+body[data-ds-dark-theme] .lss-refresh{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 8%,var(--dsw-alias-bg-layer-2))}
+body[data-ds-dark-theme] .lss-gridline{stroke:color-mix(in srgb,var(--dsw-alias-label-tertiary) 28%,transparent)}
+body[data-ds-dark-theme] .lss-axisline{stroke:color-mix(in srgb,var(--dsw-alias-label-secondary) 45%,transparent)}
+body[data-ds-dark-theme] .lss-line-in{stroke:var(--dsw-static-deepseek-450)}
+body[data-ds-dark-theme] .lss-line-out{stroke:var(--dsw-static-green-400)}
+body[data-ds-dark-theme] .lss-dot-in{fill:var(--dsw-static-deepseek-450)}
+body[data-ds-dark-theme] .lss-dot-out{fill:var(--dsw-static-green-400)}
+body[data-ds-dark-theme] .lss-dot-legend-in{background:var(--dsw-static-deepseek-450)}
+body[data-ds-dark-theme] .lss-dot-legend-out{background:var(--dsw-static-green-400)}
+body[data-ds-dark-theme] .lss-dot-legend-area{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 30%,transparent)}
+body[data-ds-dark-theme] .lss-area-stop-top{stop-color:color-mix(in srgb,var(--dsw-static-deepseek-450) 30%,transparent)}
+body[data-ds-dark-theme] .lss-slice{stroke:color-mix(in srgb,var(--dsw-static-deepseek-450) 10%,var(--dsw-alias-bg-layer-1))}
+body[data-ds-dark-theme] .lss-pal-0{--lss-pal:var(--dsw-static-deepseek-450)}
+body[data-ds-dark-theme] .lss-pal-1{--lss-pal:var(--dsw-static-green-500)}
+body[data-ds-dark-theme] .lss-pal-2{--lss-pal:var(--dsw-static-amber-400)}
+body[data-ds-dark-theme] .lss-pal-3{--lss-pal:var(--dsw-static-violet-400)}
+body[data-ds-dark-theme] .lss-pal-4{--lss-pal:var(--dsw-static-blue-450)}
+body[data-ds-dark-theme] .lss-pal-5{--lss-pal:var(--dsw-static-red-400)}
+body[data-ds-dark-theme] .lss-pal-6{--lss-pal:color-mix(in srgb,var(--dsw-static-deepseek-450) 55%,var(--dsw-static-violet-400))}
+body[data-ds-dark-theme] .lss-pal-7{--lss-pal:color-mix(in srgb,var(--dsw-static-amber-400) 55%,var(--dsw-static-green-400))}
+body[data-ds-dark-theme] .lss-hit-high .lss-hit-fill{background:var(--dsw-static-green-500)}
+body[data-ds-dark-theme] .lss-hit-mid .lss-hit-fill{background:var(--dsw-static-amber-400)}
+body[data-ds-dark-theme] .lss-hit-low .lss-hit-fill{background:var(--dsw-static-red-400)}
+body[data-ds-dark-theme] .lss-hit-track{background:color-mix(in srgb,var(--dsw-alias-label-tertiary) 22%,transparent)}
 `;
 
       /** Required browser services; connection may be absent on bare hosts. */

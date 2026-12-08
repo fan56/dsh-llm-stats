@@ -83,10 +83,38 @@ test('client artifact derives every color from alias tokens: zero literal hex, z
   const colorLiterals = SOURCE.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []
   assert.equal(colorLiterals.length, 0, `found literal colors: ${colorLiterals.join(', ')}`)
   // categorical palette + gradients + cache tiers all come from the four state/brand aliases
-  for (const token of ['brand-primary', 'state-success-primary', 'state-warning-primary', 'state-error-primary']) {
+  // (`state-warn-primary` is the real host token; 0.10.1 asserted `state-warning-primary`,
+  // which does not exist in the host CSS and resolved to black)
+  for (const token of ['brand-primary', 'state-success-primary', 'state-warn-primary', 'state-error-primary']) {
     assert.ok(SOURCE.includes(`--dsw-alias-${token}`), `palette alias ${token} missing`)
   }
   assert.match(SOURCE, /color-mix\(in srgb/)
+})
+
+test('client artifact routes SVG colors through CSS classes, never presentation attributes', () => {
+  // Chromium does not resolve var()/color-mix() in SVG presentation attributes;
+  // stopColor here regressed the trend area gradient to solid black.
+  assert.doesNotMatch(SOURCE, /stopColor/)
+  assert.match(SOURCE, /lss-area-stop-top/)
+  assert.match(SOURCE, /lss-area-stop-bottom/)
+  // Palette colors live in `.lss-pal-0..7` classes pinning `--lss-pal`.
+  assert.doesNotMatch(SOURCE, /paletteColor/)
+  assert.match(SOURCE, /lss-pal-0/)
+  assert.match(SOURCE, /--lss-pal/)
+  assert.match(SOURCE, /\.lss-slice\{fill:var\(--lss-pal\)\}/)
+  assert.match(SOURCE, /\.lss-swatch\{background:var\(--lss-pal\)\}/)
+})
+
+test('client artifact carries the dark brightening layer on the host dark-theme attribute', () => {
+  // Host toggles `data-ds-dark-theme` on <body> (client-ui-theme boot-theme.ts);
+  // every dark override must hang off that selector and stay token-derived.
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-card\{/)
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-panel\{/)
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-pal-0\{--lss-pal:var\(--dsw-static-deepseek-450\)\}/)
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-line-in\{stroke:var\(--dsw-static-deepseek-450\)\}/)
+  // Cache-hit mid tier reads the real warn alias (light) and amber token (dark).
+  assert.match(SOURCE, /lss-hit-mid \.lss-hit-fill\{background:var\(--dsw-alias-state-warn-primary\)\}/)
+  assert.match(SOURCE, /body\[data-ds-dark-theme\] \.lss-hit-mid \.lss-hit-fill\{background:var\(--dsw-static-amber-400\)\}/)
 })
 
 test('client artifact hover surfaces exist for trend tooltip and donut highlight', () => {
