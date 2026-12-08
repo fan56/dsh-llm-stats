@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 
 const SOURCE = await readFile(fileURLToPath(new URL('../src/client.js', import.meta.url)), 'utf8')
 
@@ -13,6 +14,27 @@ test('client artifact is a classic script: no module syntax escapes the IIFE', (
   assert.doesNotMatch(SOURCE, /(^|\n)\s*export\s/)
   // A `require('react')` factory is the sanctioned React source.
   assert.match(SOURCE, /require\('react'\)/)
+})
+
+test('client artifact parses as JavaScript (the artifact ships as-is)', async () => {
+  // The 0.10.1/0.10.2 lesson: regex tests above never parse the file, tsc only
+  // copies it, and a stray backtick inside the PANEL_CSS template literal
+  // shipped a SyntaxError to every browser (`import failed`, entry dead, no
+  // sidebar entry). The host serves the file byte-for-byte, so the shipped
+  // source itself must compile. node:module has no parse API, so spawn
+  // `node --check` on a temp copy of the exact source under test.
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const dir = await mkdtemp(join(tmpdir(), 'llm-stats-syntax-'))
+  try {
+    const artifact = join(dir, 'client.js')
+    await writeFile(artifact, SOURCE)
+    await promisify(execFile)(process.execPath, ['--check', artifact])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test('client artifact registers the sanctioned slots with the package id', () => {

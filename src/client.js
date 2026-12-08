@@ -663,9 +663,11 @@ void (function llmStatsPanel() {
 .lss-table tr:last-child td{border-bottom:none}
 .lss-num{text-align:right;font-variant-numeric:tabular-nums}
 .lss-model{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
-/* Categorical palette, light baseline: eight `.lss-pal-*` classes each pin
-   `--lss-pal`; consumers read it so SVG stays out of presentation attributes
-   (Chromium does not resolve var() there). */
+/* Categorical palette, light baseline: eight .lss-pal-N classes each pin
+   --lss-pal; consumers read it so SVG stays out of presentation attributes
+   (Chromium does not resolve var() there). NOTE: no backticks in this
+   stylesheet — PANEL_CSS is a template literal, a stray backtick closes it
+   and breaks the whole artifact (the 0.10.1-0.10.2 shipped-broken lesson). */
 .lss-pal-0{--lss-pal:var(--dsw-alias-brand-primary)}
 .lss-pal-1{--lss-pal:var(--dsw-alias-state-success-primary)}
 .lss-pal-2{--lss-pal:var(--dsw-alias-state-warn-primary)}
@@ -680,8 +682,8 @@ void (function llmStatsPanel() {
    cannot resolve var()/color-mix() and fall back to black. */
 .lss-area-stop-top{stop-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 25%,transparent)}
 .lss-area-stop-bottom{stop-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 0%,transparent)}
-/* Dark brightening layer. The host toggles `data-ds-dark-theme` on <body>
-   (boot-theme.ts) and there `--dsw-alias-brand-primary` is near-white, so
+/* Dark brightening layer. The host toggles data-ds-dark-theme on <body>
+   (boot-theme.ts) and there --dsw-alias-brand-primary is near-white, so
    this layer re-tints surfaces with the saturated DeepSeek palette tokens
    and lifts panels off the near-black canvas. Light theme is untouched. */
 body[data-ds-dark-theme] .lss-panel{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 4%,var(--dsw-alias-bg-layer-base,transparent))}
