@@ -5,6 +5,12 @@ All notable changes to dsh-llm-stats are documented here. The format follows
 
 ## [Unreleased]
 
+## 0.10.7 (2026-12-15)
+
+### Changed
+- **0.3.0-rc.2 wave**: devDependencies exact pins `0.3.0-rc.1` -> `0.3.0-rc.2`; peer ranges unchanged; CI/release host pins and canary PIN moved to `0.3.0-rc.2`; lockfile regenerated from origin/main for the rc.2 closure. Zero runtime/code changes.
+
+
 ## [0.10.0] - 2026-12-07
 
 ### Added
