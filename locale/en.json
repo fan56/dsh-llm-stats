@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "dsh-llm-stats",
-    "description": "Whole-machine LLM usage ledger with a markdown /llm-stats report and a sidebar usage panel: tokens, cache hits, model/tool time, per-day bars."
+    "description": "Whole-machine LLM usage ledger: a /llm-stats report plus a sidebar usage panel.",
+    "detail": "detail/DETAIL.md"
   }
 }

@@ -1,10 +1,31 @@
-# @aiwayds/dsh-llm-stats
+<div align="center">
+  <img src="icon.svg" width="72" height="72" alt="dsh-llm-stats icon">
 
-[English](README.md) | 中文
+  # @aiwayds/dsh-llm-stats
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的持久化 LLM 用量账本插件，提供 `/llm-stats` 斜杠命令，以 markdown 报告（GFM 表格 + emoji）呈现用量。插件把每个结束的 agent step 折叠成一行持久化记录——token 四桶（provider 报告）、模型耗时、首 token 延迟、解码吞吐、工具耗时——追加写入 `$DSH_HOME/llm-stats/` 下本进程私有的分片文件。本机所有挂载了本插件的 dsh 进程共用这份整机账本，`/llm-stats` 在任意 surface 上按滚动日历窗口渲染：
+  **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的持久化整机 LLM 用量账本 —— `/llm-stats` 以 markdown 表格报表输出 token、缓存命中、延迟与吞吐，web/desktop 侧栏还有走势、模型占比与缓存命中图表。**
 
-**要求 dsh >= 0.2.0-rc.2** — 本插件只跟随 dsh RC/stable 线（CI 与发版在运行时解析 latest/next 中更新的 dist-tag）。**不再支持 alpha 线。**
+  [![npm version](https://img.shields.io/npm/v/@aiwayds/dsh-llm-stats.svg?label=npm)](https://www.npmjs.com/package/@aiwayds/dsh-llm-stats)
+  [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fan56/dsh-llm-stats/blob/main/LICENSE)
+  [![requires dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--rc.1-2A7BFF.svg)](https://github.com/deepseek-ai/deepseek-harness)
+
+  [English](README.md) | 简体中文
+</div>
+
+<div align="center">
+  <h3>觉得有用？<a href="https://github.com/fan56/dsh-llm-stats/stargazers">去 GitHub 点个 Star</a><br>关注作者的<a href="https://xhslink.cn/o/Qf1iWPJZiM">小红书主页</a></h3>
+</div>
+
+## 亮点
+
+- **整机一份账本。** 挂载了本插件的每个 dsh 进程——TUI、headless、bot——各自追加写入同一份账本的私有分片。并发进程互不践踏，`/llm-stats` 看到的是全部。
+- **任意 surface 输出 markdown 报表。** `/llm-stats day|week|month|3m|6m|12m` 把 token（provider 四桶）、缓存命中百分比、模型/工具耗时、首 token 延迟、解码吞吐折进 GFM 表格，带逐模型行与逐日活动条。
+- **侧栏图表。** web/desktop 客户端多一个「LLM 用量」页，读同一份账本：输入/输出走势折线、模型占比环形图、模型表内的缓存命中条——颜色全部来自宿主主题，深浅色自适应，打开与手动刷新时才读取，不轮询。
+- **历史可回填。** `/llm-stats backfill` 从落盘会话日志导入历史用量（含 zstd 帧），跳过 fork/subagent 的种子历史绝不重复计数，中途打断可续跑。
+- **隐私优先。** 账本只存数字、模型 id 和会话 id——没有 prompt、没有工具名、没有结果。写入是尽力而为的旁路事实，绝不影响会话。
+- **自维护。** Append-only 分片、锁保护下的 compaction 合并死进程分片、默认 365 天保留、启动时清扫遗留文件。
+
+## 报表长这样
 
 **📊 LLM stats · last 30 days (Aug 3 – Sep 1)**
 
@@ -25,9 +46,8 @@
 | glm-5.3-flash | 46.8M | 930K | 90% | 1053 |
 | deepseek-flash | 78.1M | 1.1M | 94% | 1304 |
 | glm-5.3 | 14.6M | 369K | 93% | 301 |
-| MiniMax-M3 | 186K | 15.3K | 45% | 7 |
-| kimi | 393K | 6.8K | 79% | 10 |
-| minimax/minimax-m3:free | 1.2M | 14.2K | 96% | 35 |
+
++3 more models
 
 **📈 Activity**
 
@@ -37,86 +57,38 @@
 | Aug 31 | 4.6M | ▇▇▇▇▇▇▇▇▇▇▇▇▇▇ |
 | Sep 1 | 8M | ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇ |
 
-dsh-tui-pi 会识别表格分隔行，把报告经 markdown 组件渲染成框线表格；其他 surface（如 headless）显示原始 markdown。
+dsh-tui-pi 会识别表格分隔行，把报表经 markdown 组件渲染成框线表格；其他 surface（如 headless）显示原始 markdown。
 
-### 侧栏面板（web/desktop GUI）
-
-web/desktop 客户端的侧栏「LLM 用量」页与 `/llm-stats` 读同一份账本，图表化呈现：
-
-- **用量走势** — SVG 折线面积图：输入/输出两条彩线（主题 brand/success 色）+ 总计渐变面积，hover 竖参考线与悬浮框显示当日输入/输出/总量；
-- **模型分布** — SVG 环形图：按计费输入占比切分模型用量（无计费输入时退化按输出），中心显示窗口总量，图例列出各模型占比，hover 高亮扇区；
-- **每模型缓存命中** — 模型表内嵌彩色进度条：≥80% 绿、50–79% 黄、<50% 橙红，无计费显示灰条，点「缓存」列表头切换按命中率排序；
-- 全部颜色派生自宿主主题 token（`--dsw-alias-*` + `color-mix`），深浅主题自适应；数据仅在打开面板与手动刷新时读取，不轮询。
+**侧栏面板（web/desktop）。** 「LLM 用量」页读同一份账本并渲染成图表：输入/输出走势折线（hover 显示分桶数值）、模型占比环形图（带各模型图例）、模型表内的缓存命中条（≥80% 绿、50–79% 黄、<50% 橙红）。颜色全部派生自宿主主题 token，深浅色自适应。
 
 ## 安装
+
+要求 dsh **0.3.0-rc.1+** 闭包 —— 插件对 `@deepseek-ai/dsh-llm` 的 peer 范围是 `>=0.3.0-rc.1 <0.4.0`，更低版本不在测试范围内。
 
 ```bash
 dsh plugin add @aiwayds/dsh-llm-stats
 ```
 
-然后重启 dsh。想让哪些 profile 的用量计入，就把插件装进哪些 profile（账本整机一份，但只有挂载了插件的进程才会记账）。
+然后重启 dsh。想让哪些 profile 的用量计入，就把插件装进哪些 profile（账本整机一份，但只有挂载了插件的进程才会记账）。侧栏面板出现在 web/desktop profile 里。
 
-## 卸载
+## 开始用
 
-```sh
-dsh plugin --profile <name> remove @aiwayds/dsh-llm-stats
-```
+| 想做什么 | 怎么做 |
+|---|---|
+| 记账 | 挂载即自动开始 —— `mode` 默认 `on`；第一次完成的 turn 之后落下第一条记录 |
+| 看报表 | `/llm-stats week`（裸 `/llm-stats` 显示帮助） |
+| 导入历史 | `/llm-stats backfill` |
+| 看图表 | web/desktop 侧栏 → 「LLM 用量」 |
 
-宿主会自动收敛（bundles 条目移除、patch 层随包消失）。`~/.dsh/llm-stats/` 的账本（`baseline.jsonl`、`records.*.jsonl` 分片、回填文件）有意保留 —— 这是用量历史，重装后继续累计。0.5.1 起插件启动时会清扫遗留的 `compact.lock.stale-*` 接管目录和已死进程的 `.baseline.jsonl.tmp-*` 暂存文件。彻底清除：先备份，再 `rm -rf ~/.dsh/llm-stats`。
+## 更多细节
 
-## 用法
+- **配置键、命令全表、账本落盘布局、保留与 compaction、回填内部机制、侧栏面板数据面、隐私说明** —— [简体中文](docs/configuration.zh.md) · [English](docs/configuration.md)
+- **已知局限** —— 进程在 `step/end` 前崩溃的步由 backfill 补回；子代理会话只有在事件冒泡到 host 监听时才实时记账（漏掉的由 backfill 兜底）。完整清单见配置文档。
 
-| 命令 | 含义 |
-| --- | --- |
-| `/llm-stats` | 帮助：用法、当前配置、账本覆盖情况 |
-| `/llm-stats day\|week\|month\|3m\|6m\|12m` | 以现在为终点的滚动日历窗口 |
-| `/llm-stats d\|w\|m` | day / week / month 的短别名 |
-| `/llm-stats backfill` | 从落盘会话日志回填历史用量 |
+<div align="center">
+  <h3>觉得有用？<a href="https://github.com/fan56/dsh-llm-stats/stargazers">去 GitHub 点个 Star</a><br>关注作者的<a href="https://xhslink.cn/o/Qf1iWPJZiM">小红书主页</a></h3>
+</div>
 
-范围是滚动语义：`week` = 最近 7 个本地日历日（含今天），输出标注的实际日期区间与口语「最近七天」一致。3 个月及以上的长档，逐日条形自动折叠为周一取齐的逐周条形。
+---
 
-## 配置
-
-```yaml
-- id: dsh-llm-stats
-  config:
-    mode: on              # off 停止记账；/llm-stats 与清理照常工作
-    retentionDays: 365    # 超过该天数的记录在 compaction 时清除（最小 7）
-```
-
-## 工作原理
-
-- **一个 step 一条记录。** 折叠以 `step/end` 为锚点（step 生命周期的权威事件：完成、失败、取消、max-tokens 的步都恰好落一个），语义对齐上游 `@deepseek-ai/dsh-session-stats` projection——即 dsh web 聊天统计条背后的那份折叠。token 字段可空：没有 provider usage 的步照样计入 Steps 与 Turns，只是不计入 Requests。
-- **分片 append-only 账本。** 每个 dsh 进程只追加自己的 `records.<boot-id>.jsonl` 分片，活着的进程绝不重写共享文件——TUI + headless + bot 并发互不践踏。死进程的分片在锁保护下于 compaction 时并入 `baseline.jsonl`，`retentionDays` 的过期清理也在同一时机执行。记录是计费旁路事实而非会话真相：写入尽力而为，失败的行直接丢弃，绝不影响会话。
-- **重叠安全的聚合。** 聚合按 `(sid, turn, step)` 去重（last-wins），日志重放或（将来的）历史回填都不会重复计数。
-- **不记内容。** 账本里只有数字、模型 id 和会话 id——没有 prompt、没有工具名、没有结果。
-
-## 回填
-
-账本从插件启动才开始记；之前的历史跑一次：
-
-```text
-/llm-stats backfill
-```
-
-它会扫描 `$DSH_HOME/sessions/`（全部项目），解码每个落盘日志（拼接 zstd 帧的生产格式，含打包 chunk 行），用与实时记账完全相同的 step 语义折叠，然后把记录并入账本。全程遵守 `retentionDays`（最后写入早于窗口的会话整体跳过）；fork/subagent 的种子历史按 header `seedLength` 跳过，父会话的用量绝不会被重复计入；已处理的会话记入 done-ledger，重复执行很快；中途被打断也可以续跑。
-
-## 已知局限
-
-- 进程在 `step/end` 前崩溃的步实时记账不会记录；下一次 backfill 会从会话日志补回。
-- 子代理子会话只有在其事件冒泡到 host 监听时才被实时计入；漏掉的由 backfill 兜底。
-
-## 开发
-
-```bash
-npm install                          # devDependencies 解析 @deepseek-ai/* 类型闭包
-node scripts/link-dsh-closure.mjs    # 把本地 @deepseek-ai/* 重新指向全局闭包（每次 install 后重跑）
-npm run check                        # tsc --noEmit
-npm test                             # 构建 + node --test（fold / aggregate / render / store / 插件接线）
-```
-
-`@deepseek-ai/*` 只进 peerDependencies（devDependencies 仅供本地构建）；把第二份闭包打进 dsh profile 会破坏 cordis 服务同一性。仓库以 link 挂进 live profile 时，正是上面这步 link 保证插件与 profile 解析到同一份闭包——不要跳过。
-
-## 许可
-
-[MIT](./LICENSE)
+*许可：MIT。作者 fan56。*
