@@ -1,7 +1,7 @@
 {
   "name": "@aiwayds/dsh-llm-stats",
   "version": "0.10.7",
-  "description": "dsh plugin: persistent whole-machine LLM usage ledger with a markdown /llm-stats report and a sidebar usage panel (trend line chart, model donut, per-model cache-hit bars, dark-theme brightening layer)",
+  "description": "Whole-machine LLM usage ledger: a /llm-stats report plus a sidebar usage panel.",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -38,7 +38,9 @@
     "cordis.patch.yml",
     "src",
     "icon.svg",
-    "locale/*.json"
+    "locale/*.json",
+    "README.md",
+    "detail"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"const{copyFileSync}=require('node:fs');copyFileSync('src/client.js','lib/client.js');console.log('copied src/client.js -> lib/client.js')\"",
