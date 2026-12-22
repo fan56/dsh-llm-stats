@@ -27,12 +27,15 @@ import { StatsStore, resolveStoreDir } from './store.ts'
 import { aggregate, rangeWindow } from './aggregate.ts'
 import { renderBackfillSummary, renderHelp, renderReport } from './render.ts'
 import { RANGES, resolveRangeKey, type ResolvedConfig } from './types.ts'
+import { mountUiSurface } from './ui-surface.ts'
 
 export { SessionFold } from './fold.ts'
 export { StatsStore, parseRecords, dedupeRecords, resolveStoreDir, STORE_DIR_NAME } from './store.ts'
 export { aggregate, rangeWindow } from './aggregate.ts'
 export { renderHelp, renderBackfillSummary, renderReport, formatTokens, formatDuration, cacheHitPercent } from './render.ts'
 export { runBackfill, discoverSessionLogs, foldSessionLog, decodeLogLines, scanZstdFrames } from './backfill.ts'
+export { buildStatsPanelBlocks, buildStatsStatusSpec, buildStatsTabBlocks, mountUiSurface, resolveUiSurface } from './ui-surface.ts'
+export type { MountedUiSurface, UiActionSpec, UiBlockSpec, UiDisposable, UiPanelRegistration, UiStatusSpec, UiSurfaceLike, UiTone } from './ui-surface.ts'
 export * from './types.ts'
 
 export const name = 'dsh-llm-stats'
@@ -102,6 +105,7 @@ export function apply(ctx: Context, config: Config = {}, internals: Internals = 
   const now = internals.now ?? Date.now
   const store = internals.createStore?.(resolveStoreDir()) ?? new StatsStore(resolveStoreDir(), { now })
   const fold = new SessionFold()
+  const ui = mountUiSurface({ ctx, store, now })
 
   // Recorder: one committed event in, maybe one record out. Billing must
   // never break a session — fold and append failures are swallowed. The
@@ -118,7 +122,10 @@ export function apply(ctx: Context, config: Config = {}, internals: Internals = 
           // Event-driven attribution alone still works without the accessor.
         }
         const record = fold.fold(session.id, event, route)
-        if (record !== null) store.append(record)
+        if (record !== null) {
+          store.append(record)
+          ui.refresh()
+        }
       } catch {
         // Never take the session down over statistics.
       }
@@ -146,9 +153,17 @@ export function apply(ctx: Context, config: Config = {}, internals: Internals = 
   ctx.effect(() => ctx.commands.register({
     name: 'llm-stats',
     description: 'Show LLM usage statistics (tokens, cache hit, time) over a rolling window',
-    input: { hint: '[day|week|month|3m|6m|12m|backfill]' },
+    input: { hint: '[day|week|month|3m|6m|12m|backfill|ui]' },
     handler: async (invocation): Promise<CommandResult> => {
       const raw = invocation.rawInput.trim().toLowerCase()
+      if (raw === 'ui' || raw === 'panel') {
+        if (ui.active) {
+          ui.openPanel()
+          return { kind: 'success', text: 'Opened LLM Usage Stats panel.' }
+        }
+        const report = renderReport('day', aggregate(store.readAll(), rangeWindow('day', now())))
+        return { kind: 'success', text: report }
+      }
       // Bare invocation shows help (user decision 2026-09-01): usage
       // grammar, active config, and whether the ledger has started.
       if (raw === '') {
@@ -179,6 +194,7 @@ export function apply(ctx: Context, config: Config = {}, internals: Internals = 
   }), 'dsh-llm-stats: /llm-stats command')
 
   ctx.effect(() => () => {
+    ui.dispose()
     clearInterval(compactor)
     clearTimeout(firstCompact)
     store.close()
