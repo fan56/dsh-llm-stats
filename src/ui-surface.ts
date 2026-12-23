@@ -51,6 +51,7 @@ export interface UiPanelRegistration {
 }
 
 export interface UiSurfaceLike {
+  forPlugin?(pluginId: string): UiSurfaceLike
   registerStatus(def: UiStatusSpec): UiDisposable
   registerPanel(def: UiPanelRegistration): UiDisposable
   openPanel(panelId: string, params?: Record<string, unknown>): void
@@ -91,7 +92,13 @@ export function resolveUiSurface(ctx: unknown): UiSurfaceLike | undefined {
   } catch {
     candidate = undefined
   }
-  if (candidate === undefined) candidate = host.uiSurface
+  if (candidate === undefined) {
+    try {
+      candidate = host.uiSurface
+    } catch {
+      candidate = undefined
+    }
+  }
   if (candidate === null || typeof candidate !== 'object') return undefined
   const svc = candidate as Partial<UiSurfaceLike>
   if (
@@ -101,6 +108,10 @@ export function resolveUiSurface(ctx: unknown): UiSurfaceLike | undefined {
     typeof svc.updatePanel !== 'function'
   ) {
     return undefined
+  }
+  if (typeof svc.forPlugin === 'function') {
+    const scoped = svc.forPlugin('@aiwayds/dsh-llm-stats')
+    if (scoped && typeof scoped === 'object') return scoped
   }
   return svc as UiSurfaceLike
 }

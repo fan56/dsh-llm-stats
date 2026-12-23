@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { StatsStore } from '../lib/store.js'
 import { apply } from '../lib/index.js'
+import { resolveUiSurface } from '../lib/ui-surface.js'
 
 const NOW = new Date('2026-09-01T12:00:00').getTime()
 let seq = 0
@@ -154,4 +155,31 @@ test('with ctx.uiSurface, registers status + 3-tab panel, refreshes on step/end,
   assert.equal(stub.statuses.size, 0)
   assert.equal(stub.panels.size, 0)
   assert.ok(stub.getDisposed() >= 2)
+})
+
+test('resolveUiSurface guards Cordis 4 direct property access and scopes via forPlugin', () => {
+  const throwingCtx = {
+    get() {
+      return undefined
+    },
+    get uiSurface() {
+      throw new Error('cannot get property "uiSurface" without inject')
+    },
+  }
+  assert.equal(resolveUiSurface(throwingCtx), undefined)
+
+  const seen = []
+  const base = makeStubSurface().surface
+  const scoped = makeStubSurface().surface
+  base.forPlugin = (pluginId) => {
+    seen.push(pluginId)
+    return scoped
+  }
+  const resolved = resolveUiSurface({
+    get(name) {
+      return name === 'uiSurface' ? base : undefined
+    },
+  })
+  assert.equal(resolved, scoped)
+  assert.deepEqual(seen, ['@aiwayds/dsh-llm-stats'])
 })
