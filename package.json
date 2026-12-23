@@ -1,12 +1,21 @@
 {
   "name": "@aiwayds/dsh-llm-stats",
-  "version": "0.9.0",
-  "description": "dsh plugin: persistent whole-machine LLM usage ledger with a markdown /llm-stats report (GFM tables + emoji: tokens, cache hit, model/tool time, per-day bars)",
+  "version": "0.10.10",
+  "description": "Whole-machine LLM usage ledger: a /llm-stats report plus a sidebar usage panel.",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "icon": "./icon.svg",
   "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -22,25 +31,27 @@
   },
   "homepage": "https://github.com/fan56/dsh-llm-stats",
   "engines": {
-    "node": ">=22.19.0"
+    "node": "^24.22.3 || >=26.13.1"
   },
   "files": [
     "lib",
     "cordis.patch.yml",
     "src",
     "icon.svg",
-    "locale/*.json"
+    "locale/*.json",
+    "README.md",
+    "detail"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"const{copyFileSync}=require('node:fs');copyFileSync('src/client.js','lib/client.js');console.log('copied src/client.js -> lib/client.js')\"",
     "check": "tsc --noEmit -p tsconfig.json",
     "pretest": "npm run build",
-    "test": "node --test test/fold.test.mjs test/aggregate.test.mjs test/render.test.mjs test/store.test.mjs test/plugin.test.mjs test/backfill.test.mjs test/ui-surface.test.mjs",
+    "test": "node --test test/fold.test.mjs test/aggregate.test.mjs test/render.test.mjs test/store.test.mjs test/plugin.test.mjs test/backfill.test.mjs test/panel-rpc.test.mjs test/client.test.mjs test/ui-surface.test.mjs && node test/packaged-upgrade.test.mjs",
     "smoke": "node scripts/smoke-boot.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/schemastery": "^3.18.2",
-    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2"
+    "@deepseek-ai/schemastery": "^3.20.0",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.1 <0.4.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {
@@ -51,17 +62,26 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/schemastery": "3.19.0",
-    "@deepseek-ai/dsh-commands": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-session": "0.2.2-rc.1",
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/schemastery": "3.20.0",
+    "@deepseek-ai/dsh-commands": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.2",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-connection"
+      ]
     }
   },
   "author": "fliu56",

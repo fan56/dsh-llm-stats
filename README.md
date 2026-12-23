@@ -1,10 +1,31 @@
-# @aiwayds/dsh-llm-stats
+<div align="center">
+  <img src="icon.svg" width="72" height="72" alt="dsh-llm-stats icon">
 
-English | [中文](README.zh.md)
+  # @aiwayds/dsh-llm-stats
 
-Persistent LLM usage ledger for the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) with a `/llm-stats` slash command that reports usage as a markdown report (GFM tables + emoji). The plugin folds every closed agent step into one durable record line — tokens (four provider buckets), model wall time, first-token latency, decode throughput, tool wall time — appended to a process-private shard under `$DSH_HOME/llm-stats/`. Every dsh process on the machine that mounts the plugin feeds the same machine-wide ledger, and `/llm-stats` renders it over rolling calendar-day windows on any surface:
+  **A persistent, whole-machine LLM usage ledger for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — `/llm-stats` reports tokens, cache hits, latency and throughput as a markdown table report, and the web/desktop sidebar adds trend, model-share and cache-hit charts.**
 
-**Requires dsh >= 0.2.0-rc.2** — this plugin targets the dsh RC/stable line only (CI and releases resolve the newest of the `latest`/`next` dist-tags at runtime). **The alpha line is no longer supported.**
+  [![npm version](https://img.shields.io/npm/v/@aiwayds/dsh-llm-stats.svg?label=npm)](https://www.npmjs.com/package/@aiwayds/dsh-llm-stats)
+  [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fan56/dsh-llm-stats/blob/main/LICENSE)
+  [![requires dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--rc.1-2A7BFF.svg)](https://github.com/deepseek-ai/deepseek-harness)
+
+  [English](README.md) | [简体中文](README.zh.md)
+</div>
+
+<div align="center">
+  <h3>Found it useful? <a href="https://github.com/fan56/dsh-llm-stats/stargazers">Give it a Star on GitHub</a><br>Follow the author on <a href="https://xhslink.cn/o/Qf1iWPJZiM">Xiaohongshu</a></h3>
+</div>
+
+## Highlights
+
+- **One ledger for the whole machine.** Every dsh process that mounts the plugin — TUI, headless, bot — appends to its own shard of one shared ledger. Concurrent processes never clobber each other, and `/llm-stats` sees all of it.
+- **A markdown report on any surface.** `/llm-stats day|week|month|3m|6m|12m` folds tokens (four provider buckets), cache-hit percent, model/tool wall time, first-token latency and decode throughput into GFM tables with per-model rows and per-day activity bars.
+- **Charts in the sidebar.** Web/desktop clients get an 「LLM usage」 page reading the same ledger: input/output trend lines, a model-share donut, per-model cache-hit bars — theme-adaptive, loaded on open and manual refresh, never polls.
+- **Backfill your history.** `/llm-stats backfill` imports past usage from the stored session logs (zstd frames included), skips fork/subagent seed history so nothing counts twice, and resumes if you abort it.
+- **Private by design.** The ledger stores numbers, model ids and session ids — never prompts, tool names or results. Writes are best-effort side-channel facts and never break a session.
+- **Self-maintaining.** Append-only shards, a locked compaction that merges dead shards, default 365-day retention, and an orphan sweep on startup.
+
+## What a report looks like
 
 **📊 LLM stats · last 30 days (Aug 3 – Sep 1)**
 
@@ -25,9 +46,8 @@ Persistent LLM usage ledger for the [DeepSeek Harness](https://github.com/deepse
 | glm-5.3-flash | 46.8M | 930K | 90% | 1053 |
 | deepseek-flash | 78.1M | 1.1M | 94% | 1304 |
 | glm-5.3 | 14.6M | 369K | 93% | 301 |
-| MiniMax-M3 | 186K | 15.3K | 45% | 7 |
-| kimi | 393K | 6.8K | 79% | 10 |
-| minimax/minimax-m3:free | 1.2M | 14.2K | 96% | 35 |
+
++3 more models
 
 **📈 Activity**
 
@@ -39,75 +59,36 @@ Persistent LLM usage ledger for the [DeepSeek Harness](https://github.com/deepse
 
 dsh-tui-pi detects the table separators and renders the report through its markdown component as boxed tables; other surfaces (such as headless runs) show the raw markdown as-is.
 
+**Sidebar panel (web/desktop).** The 「LLM usage」 page reads the same ledger and renders it as charts: an input/output trend line chart with hover tooltip, a model-share donut with per-model legend, and cache-hit bars inside the model table (green ≥80%, yellow 50–79%, orange-red <50%). Every color derives from the host theme tokens and adapts to light/dark.
+
 ## Install
+
+Requires the dsh **0.3.0-rc.1+** closure — the plugin peers on `@deepseek-ai/dsh-llm >=0.3.0-rc.1 <0.4.0`. Host closures below that are outside the tested range.
 
 ```bash
 dsh plugin add @aiwayds/dsh-llm-stats
 ```
 
-Then restart dsh. Install it into **every profile** whose usage you want counted (the ledger is machine-wide, but recording only happens where the plugin is mounted).
+Then restart dsh. Install it into **every profile** whose usage you want counted (the ledger is machine-wide, but recording only happens where the plugin is mounted). The sidebar panel appears in web/desktop profiles.
 
-## Uninstall
+## Get started
 
-```sh
-dsh plugin --profile <name> remove @aiwayds/dsh-llm-stats
-```
+| What | How |
+|---|---|
+| Recording | Automatic once mounted — `mode` defaults to `on`; the first record lands after your first completed turn |
+| See a report | `/llm-stats week` (bare `/llm-stats` shows help) |
+| Import past usage | `/llm-stats backfill` |
+| Charts | web/desktop sidebar → 「LLM 用量」 / "LLM usage" |
 
-The host reconciles the profile automatically (bundles entry spliced, patch layer dropped). The ledger at `~/.dsh/llm-stats/` (`baseline.jsonl`, `records.*.jsonl` shards, backfill files) stays — it is the usage history, and a reinstall continues it. Since 0.5.1 the plugin also sweeps orphaned `compact.lock.stale-*` takeover dirs and dead-pid `.baseline.jsonl.tmp-*` staging files at startup. Purge: back up, then `rm -rf ~/.dsh/llm-stats`.
+## More details
 
-## Usage
+- **Configuration keys, full command reference, ledger layout, retention and compaction, backfill internals, sidebar panel data plane, privacy notes** — [English](docs/configuration.md) · [简体中文](docs/configuration.zh.md)
+- **Known limitations** — steps whose process crashes before `step/end` are recovered by backfill; subagent sessions are recorded live only when their events bubble to the host listener (backfill catches the rest). Full list in the configuration doc.
 
-| Command | Meaning |
-| --- | --- |
-| `/llm-stats` | Help: usage, active config, ledger coverage |
-| `/llm-stats day\|week\|month\|3m\|6m\|12m` | Rolling calendar-day windows ending now |
-| `/llm-stats d\|w\|m` | Shorthand for day / week / month |
-| `/llm-stats backfill` | Import past usage from the stored session logs |
+<div align="center">
+  <h3>Found it useful? <a href="https://github.com/fan56/dsh-llm-stats/stargazers">Give it a Star on GitHub</a><br>Follow the author on <a href="https://xhslink.cn/o/Qf1iWPJZiM">Xiaohongshu</a></h3>
+</div>
 
-Ranges are rolling: `week` covers the last 7 local calendar days including today, so the rendered date range always matches what you would call "the last 7 days". Windows of 3 months and longer fold the per-day bars into Monday-aligned weeks.
+---
 
-## Configuration
-
-```yaml
-- id: dsh-llm-stats
-  config:
-    mode: on              # off stops recording; /llm-stats and cleanup keep working
-    retentionDays: 365    # records older than this are dropped at compaction (min 7)
-```
-
-## How it works
-
-- **One record per step.** The fold anchors on `step/end` (the step lifecycle authority: completed, failed, cancelled, and max-tokens steps all land exactly one) and mirrors the fold semantics of the upstream `@deepseek-ai/dsh-session-stats` projection that powers the web chat stats strip. Token fields are nullable — steps without provider-reported usage still count as steps and turns, just not as requests.
-- **Sharded append-only ledger.** Each dsh process appends to its own `records.<boot-id>.jsonl` shard and never rewrites a shared file while alive — concurrent TUI + headless + bot processes can never clobber each other. Dead shards are merged into `baseline.jsonl` under a lock during compaction, which is also where `retentionDays` drops expired records. Records are billing side facts, not session truth: writes are best-effort and a failed line is dropped, never surfaced into the session.
-- **Overlap-safe aggregation.** Aggregation dedupes on `(sid, turn, step)` last-wins, so replayed or (future) backfilled history cannot double count.
-- **No content recorded.** The ledger stores numbers, model ids, and session ids — never prompts, tool names, or results.
-
-## Backfill
-
-The ledger starts when the plugin starts; everything before that is invisible until you run:
-
-```text
-/llm-stats backfill
-```
-
-That scans `$DSH_HOME/sessions/` (all projects), decodes each stored log (concatenated zstd frames — the production format, including packed-chunk rows), folds it with the same step semantics as live recording, and appends the records to the ledger. Respects `retentionDays` (sessions last written before the cutoff are skipped), skips fork/subagent seed history so parent work is never counted twice, marks processed sessions in a done-ledger so repeat runs are fast, and can be aborted mid-run and resumed.
-
-## Known limitations
-
-- A step whose process crashes before `step/end` is not recorded live; backfill recovers it from the session log on the next run.
-- Subagent child sessions are recorded live only when their events bubble to the host listener; any that slip through are picked up by backfill.
-
-## Development
-
-```bash
-npm install                          # devDependencies resolve the @deepseek-ai/* type closure
-node scripts/link-dsh-closure.mjs    # re-point local @deepseek-ai/* at the global closure (rerun after every install)
-npm run check                        # tsc --noEmit
-npm test                             # build + node --test (fold / aggregate / render / store / plugin wiring)
-```
-
-`@deepseek-ai/*` packages are peer dependencies only (devDependencies carry them for local builds); bundling a second closure into a dsh profile breaks cordis service identity. When the repo is link-mounted into a live dsh profile, the link step above is what keeps the plugin resolving against the same closure the profile runs on — do not skip it.
-
-## License
-
-[MIT](./LICENSE)
+*License: MIT. Author fan56.*
