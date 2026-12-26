@@ -5,6 +5,9 @@ All notable changes to dsh-llm-stats are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Switch license from MIT to Apache 2.0-NC (source-available, No Claude exclusion; see LICENSE).
+
 ## [0.10.10] - 2026-12-23
 
 ### Added

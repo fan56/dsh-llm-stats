@@ -6,7 +6,6 @@
   **A persistent, whole-machine LLM usage ledger for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — `/llm-stats` reports tokens, cache hits, latency and throughput as a markdown table report, and the web/desktop sidebar adds trend, model-share and cache-hit charts.**
 
   [![npm version](https://img.shields.io/npm/v/@aiwayds/dsh-llm-stats.svg?label=npm)](https://www.npmjs.com/package/@aiwayds/dsh-llm-stats)
-  [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fan56/dsh-llm-stats/blob/main/LICENSE)
   [![requires dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--rc.1-2A7BFF.svg)](https://github.com/deepseek-ai/deepseek-harness)
 
   [English](README.md) | [简体中文](README.zh.md)
@@ -91,4 +90,4 @@ Then restart dsh. Install it into **every profile** whose usage you want counted
 
 ---
 
-*License: MIT. Author fan56.*
+Licensed under the [Apache 2.0-NC License](./LICENSE) (identifier: LicenseRef-Apache-2.0-NC; NC = No Claude, not Non-Commercial). Source-available, not OSI-approved open source. The license text comes from [try-works/apachenc](https://github.com/try-works/apachenc) with its optional automated-agent notice removed. Copyright 2026 fan56.

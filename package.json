@@ -6,7 +6,7 @@
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "icon": "./icon.svg",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
@@ -40,7 +40,8 @@
     "icon.svg",
     "locale/*.json",
     "README.md",
-    "detail"
+    "detail",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"const{copyFileSync}=require('node:fs');copyFileSync('src/client.js','lib/client.js');console.log('copied src/client.js -> lib/client.js')\"",
