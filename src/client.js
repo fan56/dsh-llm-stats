@@ -40,6 +40,11 @@ void (function llmStatsPanel() {
   const PANEL_ORDER = 80;
   /** RPC namespace the host half serves (src/panel-rpc.ts PANEL_API_PREFIX). */
   const RPC_NAMESPACE = 'llm-stats';
+  /** Cordis configForms entry id matching cordis.patch.yml. */
+  const CONFIG_ENTRY_ID = 'dsh-llm-stats';
+  /** Default and minimum retention days (kept in sync with src/index.ts). */
+  const DEFAULT_RETENTION_DAYS = 365;
+  const MIN_RETENTION_DAYS = 7;
   /** Ranges the range switcher offers, in display order. */
   const RANGE_KEYS = ['day', 'week', 'month', '3m', '6m', '12m'];
 
@@ -99,6 +104,26 @@ void (function llmStatsPanel() {
     sort: '排序',
     sortByCache: '点击「缓存」列切换排序',
     noActivity: '该窗口内没有已记账的步骤。',
+    settingsTitle: 'LLM 用量设置',
+    settingsDesc: '调整会立即生效，无需重启。',
+    settingsSidebarLabel: '显示在左侧导航栏',
+    settingsSidebarDesc: '关闭后仅隐藏侧边栏入口，用量面板仍可从下方按钮或命令打开。',
+    settingsModeLabel: '记录 LLM 用量',
+    settingsModeDesc: '关闭后暂停写入新记录，历史统计和清理任务不受影响。',
+    settingsRetentionLabel: '数据保留天数',
+    settingsRetentionDesc: '清理时会丢弃早于该天数的记录（至少 7 天）。',
+    settingsRetentionUnit: '天',
+    settingsApply: '保存',
+    settingsOpenPanel: '打开 LLM 用量看板',
+    settingsSaved: '已保存',
+    settingsSaving: '保存中…',
+    settingsConflict: '配置已被其他地方修改，请重试。',
+    settingsFailed: '保存失败：',
+    settingsRetentionInvalid: '请输入不小于 7 的整数。',
+    settingsUnavailable: '当前宿主未提供配置表单服务，无法在此修改设置。',
+    settingsLoadError: '无法读取当前配置，请稍后重试。',
+    settingsStateOn: '已开启',
+    settingsStateOff: '已关闭',
   };
 
   /** English copy; keys must match `zh` exactly. */
@@ -154,6 +179,26 @@ void (function llmStatsPanel() {
     sort: 'Sort',
     sortByCache: 'Click the Cache column header to toggle sorting',
     noActivity: 'No steps were recorded in this window.',
+    settingsTitle: 'LLM usage settings',
+    settingsDesc: 'Changes take effect immediately without a restart.',
+    settingsSidebarLabel: 'Show in left sidebar',
+    settingsSidebarDesc: 'Hiding the sidebar entry keeps the dashboard available via the button below or commands.',
+    settingsModeLabel: 'Record LLM usage',
+    settingsModeDesc: 'Turning this off pauses new entries while existing stats and compaction keep working.',
+    settingsRetentionLabel: 'Retention days',
+    settingsRetentionDesc: 'Compaction drops records older than this many days (minimum 7).',
+    settingsRetentionUnit: 'days',
+    settingsApply: 'Save',
+    settingsOpenPanel: 'Open LLM usage dashboard',
+    settingsSaved: 'Saved',
+    settingsSaving: 'Saving…',
+    settingsConflict: 'Configuration changed elsewhere. Please try again.',
+    settingsFailed: 'Save failed: ',
+    settingsRetentionInvalid: 'Enter a whole number of at least 7.',
+    settingsUnavailable: 'Configuration forms are unavailable on this host, so settings cannot be edited here.',
+    settingsLoadError: 'Could not read current configuration. Please try again later.',
+    settingsStateOn: 'On',
+    settingsStateOff: 'Off',
   };
 
   loader.load({
@@ -580,6 +625,220 @@ void (function llmStatsPanel() {
             ] : null));
       }
 
+      /** Read a ConfigForm snapshot without ever throwing. */
+      function readSnapshot(source) {
+        if (source === undefined || source === null) return undefined;
+        try {
+          if (typeof source.getSnapshot === 'function') return source.getSnapshot();
+          return source.state;
+        } catch {
+          return undefined;
+        }
+      }
+
+      /** Normalize `props.formSource` (reactive wrapper) or `props.form` (direct form) into one seam. */
+      function resolveSettingsSource(props) {
+        const fs = props?.formSource;
+        const form = props?.form;
+        const hasFs = fs !== undefined && fs !== null && typeof fs.mutate === 'function';
+        const hasForm = form !== undefined && form !== null && typeof form.mutate === 'function';
+        if (hasFs && (typeof fs.hasSource !== 'function' || fs.hasSource() || !hasForm)) {
+          return fs;
+        }
+        if (hasForm) {
+          return {
+            getSnapshot: () => readSnapshot(form),
+            subscribe: typeof form.subscribe === 'function' ? (listener) => form.subscribe(listener) : () => () => {},
+            mutate: (ops, revision) => form.mutate(ops, revision),
+          };
+        }
+        return hasFs ? fs : undefined;
+      }
+
+      /** Mutate a single top-level config key with one conflict retry. */
+      async function mutateWithRetry(source, key, value, revision) {
+        const ops = [{ op: 'set', path: [key], value }];
+        let ok = await source.mutate(ops, revision);
+        if (ok === false) {
+          const fresh = readSnapshot(source);
+          ok = await source.mutate(ops, fresh?.revision);
+        }
+        return ok !== false;
+      }
+
+      /** Resolve the layout service when available on ctx. */
+      function getLayoutService(ctx) {
+        try {
+          return typeof ctx?.get === 'function' ? ctx.get('layout') : ctx?.layout;
+        } catch {
+          return undefined;
+        }
+      }
+
+      /** Compact Plugin Detail settings panel (`plugins.bundle.config`). */
+      function LlmStatsSettingsPanel(props) {
+        const rawT = typeof props?.t === 'function' ? props.t : bindLocale(props?.ctx);
+        const t = (key, params) => {
+          try {
+            return rawT(key, params);
+          } catch {
+            return zh[key] ?? key;
+          }
+        };
+        const source = React.useMemo(
+          () => resolveSettingsSource(props),
+          [props?.form, props?.formSource],
+        );
+        const [snapshot, setSnapshot] = React.useState(() => readSnapshot(source));
+        const [savingKey, setSavingKey] = React.useState('');
+        const [feedback, setFeedback] = React.useState({ tone: '', text: '' });
+        const [retentionError, setRetentionError] = React.useState('');
+
+        React.useEffect(() => {
+          setSnapshot(readSnapshot(source));
+        }, [source]);
+
+        React.useEffect(() => {
+          if (source === undefined || typeof source.subscribe !== 'function') return undefined;
+          let off;
+          try {
+            off = source.subscribe(() => setSnapshot(readSnapshot(source)));
+          } catch {
+            off = undefined;
+          }
+          return () => {
+            if (typeof off === 'function') {
+              try { off(); } catch { /* contained */ }
+            }
+          };
+        }, [source]);
+
+        const value = snapshot?.value ?? {};
+        const showInSidebar = value.showInSidebar !== false;
+        const mode = value.mode === 'off' ? 'off' : 'on';
+        const retentionDays = typeof value.retentionDays === 'number' && Number.isSafeInteger(value.retentionDays)
+          ? value.retentionDays
+          : DEFAULT_RETENTION_DAYS;
+        const [retentionDraft, setRetentionDraft] = React.useState(() => String(retentionDays));
+        React.useEffect(() => {
+          setRetentionDraft(String(retentionDays));
+        }, [retentionDays]);
+
+        const hasLiveSource = source !== undefined && (typeof source.hasSource !== 'function' || source.hasSource());
+        const snapStatus = snapshot?.status;
+        const loadFailed = snapStatus === 'error';
+        const controlsDisabled = !hasLiveSource || loadFailed || savingKey !== '';
+
+        const applyChange = React.useCallback(async (key, nextValue) => {
+          if (!hasLiveSource || source === undefined) return;
+          setSavingKey(key);
+          setFeedback({ tone: 'pending', text: t('settingsSaving') });
+          try {
+            const latest = readSnapshot(source) ?? snapshot;
+            const ok = await mutateWithRetry(source, key, nextValue, latest?.revision);
+            setSnapshot(readSnapshot(source));
+            if (!ok) {
+              setFeedback({ tone: 'error', text: t('settingsConflict') });
+              return;
+            }
+            setFeedback({ tone: 'ok', text: t('settingsSaved') });
+          } catch (error) {
+            const msg = error instanceof Error ? error.message : String(error);
+            setFeedback({ tone: 'error', text: `${t('settingsFailed')}${msg}` });
+          } finally {
+            setSavingKey('');
+          }
+        }, [hasLiveSource, source, snapshot]);
+
+        const submitRetention = React.useCallback(() => {
+          const trimmed = String(retentionDraft ?? '').trim();
+          const parsed = Number(trimmed);
+          if (trimmed === '' || !Number.isSafeInteger(parsed) || parsed < MIN_RETENTION_DAYS) {
+            setRetentionError(t('settingsRetentionInvalid'));
+            return;
+          }
+          setRetentionError('');
+          void applyChange('retentionDays', parsed);
+        }, [retentionDraft, applyChange]);
+
+        const layout = getLayoutService(props?.ctx);
+        const canOpenPanel = typeof layout?.selectPanel === 'function';
+
+        return h('div', { className: 'lss-settings' },
+          h('div', { className: 'lss-settings-head' },
+            h('div', { className: 'lss-settings-title' }, t('settingsTitle')),
+            h('p', { className: 'lss-settings-desc' }, t('settingsDesc'))),
+          !hasLiveSource ? h('div', { className: 'lss-settings-notice', role: 'status' }, t('settingsUnavailable')) : null,
+          hasLiveSource && loadFailed ? h('div', { className: 'lss-settings-notice lss-settings-notice-error', role: 'alert' }, t('settingsLoadError')) : null,
+          h('div', { className: 'lss-settings-list' },
+            h('div', { className: 'lss-settings-row' },
+              h('div', { className: 'lss-settings-meta' },
+                h('div', { className: 'lss-settings-label' }, t('settingsSidebarLabel')),
+                h('div', { className: 'lss-settings-hint' }, t('settingsSidebarDesc'))),
+              h('button', {
+                type: 'button',
+                role: 'switch',
+                'aria-checked': showInSidebar ? 'true' : 'false',
+                'aria-label': t('settingsSidebarLabel'),
+                className: showInSidebar ? 'lss-switch lss-switch-on' : 'lss-switch',
+                disabled: controlsDisabled,
+                onClick: () => void applyChange('showInSidebar', !showInSidebar),
+              }, h('span', { className: 'lss-switch-thumb' }))),
+            h('div', { className: 'lss-settings-row' },
+              h('div', { className: 'lss-settings-meta' },
+                h('div', { className: 'lss-settings-label' }, t('settingsModeLabel')),
+                h('div', { className: 'lss-settings-hint' }, t('settingsModeDesc'))),
+              h('button', {
+                type: 'button',
+                role: 'switch',
+                'aria-checked': mode === 'on' ? 'true' : 'false',
+                'aria-label': t('settingsModeLabel'),
+                className: mode === 'on' ? 'lss-switch lss-switch-on' : 'lss-switch',
+                disabled: controlsDisabled,
+                onClick: () => void applyChange('mode', mode === 'on' ? 'off' : 'on'),
+              }, h('span', { className: 'lss-switch-thumb' }))),
+            h('div', { className: 'lss-settings-row lss-settings-row-stack' },
+              h('div', { className: 'lss-settings-meta' },
+                h('div', { className: 'lss-settings-label' }, t('settingsRetentionLabel')),
+                h('div', { className: 'lss-settings-hint' }, t('settingsRetentionDesc'))),
+              h('div', { className: 'lss-settings-inline' },
+                h('input', {
+                  type: 'number',
+                  min: MIN_RETENTION_DAYS,
+                  step: 1,
+                  value: retentionDraft,
+                  'aria-label': t('settingsRetentionLabel'),
+                  className: retentionError ? 'lss-settings-input lss-settings-input-invalid' : 'lss-settings-input',
+                  disabled: controlsDisabled,
+                  onChange: (event) => {
+                    setRetentionDraft(event?.target?.value ?? '');
+                    if (retentionError) setRetentionError('');
+                  },
+                }),
+                h('span', { className: 'lss-settings-unit' }, t('settingsRetentionUnit')),
+                h('button', {
+                  type: 'button',
+                  className: 'lss-settings-btn',
+                  disabled: controlsDisabled,
+                  onClick: submitRetention,
+                }, t('settingsApply'))),
+              retentionError ? h('div', { className: 'lss-settings-field-error', role: 'alert' }, retentionError) : null)),
+          h('div', { className: 'lss-settings-foot' },
+            feedback.text ? h('span', {
+              className: feedback.tone === 'error'
+                ? 'lss-settings-feedback lss-settings-feedback-error'
+                : feedback.tone === 'ok'
+                  ? 'lss-settings-feedback lss-settings-feedback-ok'
+                  : 'lss-settings-feedback',
+              role: feedback.tone === 'error' ? 'alert' : 'status',
+            }, feedback.text) : h('span', { className: 'lss-settings-feedback' }, ''),
+            canOpenPanel ? h('button', {
+              type: 'button',
+              className: 'lss-settings-btn lss-settings-btn-link',
+              onClick: () => layout.selectPanel(PANEL_ID),
+            }, t('settingsOpenPanel')) : null));
+      }
+
       /** Scoped stylesheet — every color reads the host theme tokens. */
       const PANEL_CSS = `
 .lss-panel{box-sizing:border-box;height:100%;min-width:0;overflow:auto;display:flex;flex-direction:column;color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:1.55;background:var(--dsw-alias-bg-layer-base, transparent)}
@@ -723,6 +982,47 @@ body[data-ds-dark-theme] .lss-hit-high .lss-hit-fill{background:#34D399}
 body[data-ds-dark-theme] .lss-hit-mid .lss-hit-fill{background:#FBBF24}
 body[data-ds-dark-theme] .lss-hit-low .lss-hit-fill{background:#F87171}
 body[data-ds-dark-theme] .lss-hit-track{background:color-mix(in srgb,var(--dsw-alias-label-tertiary) 22%,transparent)}
+/* Plugin Detail settings panel (plugins.bundle.config): compact, no nested
+   scroll, no horizontal overflow at 450-636px width. Uses host tokens only. */
+.lss-settings{box-sizing:border-box;width:100%;max-width:100%;min-width:0;display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:1.5;overflow:visible}
+.lss-settings *{box-sizing:border-box;min-width:0}
+.lss-settings-head{display:flex;flex-direction:column;gap:2px}
+.lss-settings-title{font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.lss-settings-desc{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.lss-settings-notice{padding:8px 12px;border-radius:var(--dsw-radius-md);font-size:12px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);overflow-wrap:anywhere}
+.lss-settings-notice-error{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 30%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,var(--dsw-alias-bg-layer-1))}
+.lss-settings-list{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);overflow:hidden}
+.lss-settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.lss-settings-row:last-child{border-bottom:none}
+.lss-settings-row-stack{flex-wrap:wrap;align-items:flex-start}
+.lss-settings-meta{display:flex;flex-direction:column;gap:2px;flex:1 1 220px}
+.lss-settings-label{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary)}
+.lss-settings-hint{font-size:12px;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}
+.lss-switch{position:relative;flex:none;width:36px;height:20px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-2);cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease}
+.lss-switch:disabled{opacity:0.5;cursor:not-allowed}
+.lss-switch:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}
+.lss-switch-on{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}
+.lss-switch-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:999px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px rgba(0,0,0,0.18);transition:transform 120ms ease}
+.lss-switch-on .lss-switch-thumb{transform:translateX(16px)}
+.lss-settings-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lss-settings-input{width:84px;height:30px;padding:0 8px;font:inherit;font-size:13px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-base,transparent);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md)}
+.lss-settings-input:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:1px}
+.lss-settings-input:disabled{opacity:0.5;cursor:not-allowed}
+.lss-settings-input-invalid{border-color:var(--dsw-alias-state-error-primary)}
+.lss-settings-unit{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.lss-settings-btn{min-height:30px;padding:0 12px;font:inherit;font-size:12px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);cursor:pointer;white-space:nowrap}
+.lss-settings-btn:hover:not(:disabled){border-color:var(--dsw-alias-border-l4)}
+.lss-settings-btn:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}
+.lss-settings-btn:disabled{opacity:0.5;cursor:not-allowed}
+.lss-settings-field-error{width:100%;font-size:12px;color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere}
+.lss-settings-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-height:30px}
+.lss-settings-feedback{font-size:12px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.lss-settings-feedback-ok{color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-secondary))}
+.lss-settings-feedback-error{color:var(--dsw-alias-state-error-primary)}
+body[data-ds-dark-theme] .lss-settings-list{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 6%,var(--dsw-alias-bg-layer-1));border-color:color-mix(in srgb,var(--dsw-static-deepseek-450) 22%,transparent)}
+body[data-ds-dark-theme] .lss-settings-btn{background:color-mix(in srgb,var(--dsw-static-deepseek-450) 8%,var(--dsw-alias-bg-layer-2))}
+body[data-ds-dark-theme] .lss-switch-thumb{background:#FFFFFF}
+body[data-ds-dark-theme] .lss-switch-on .lss-switch-thumb{background:var(--dsw-alias-bg-base,#18191c)}
 `;
 
       /** Required browser services; connection may be absent on bare hosts. */
@@ -745,11 +1045,125 @@ body[data-ds-dark-theme] .lss-hit-track{background:color-mix(in srgb,var(--dsw-a
         if (ctx.locale?.register !== undefined) {
           ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'llm-stats: dictionaries');
         }
+        // Lazy `configForms` binding: never add `configForms` to hard `inject`
+        // so older hosts stay compatible.
+        const formListeners = new Set();
+        let formSource;
+        let formUpstreamOff;
+        const notifyFormListeners = () => {
+          for (const listener of formListeners) {
+            try { listener(); } catch { /* one bad listener must not break the rest */ }
+          }
+        };
+        const setFormSource = (next) => {
+          if (typeof formUpstreamOff === 'function') {
+            try { formUpstreamOff(); } catch { /* contained */ }
+            formUpstreamOff = undefined;
+          }
+          formSource = next;
+          if (typeof formSource?.subscribe === 'function') {
+            try {
+              formUpstreamOff = formSource.subscribe(notifyFormListeners);
+            } catch {
+              formUpstreamOff = undefined;
+            }
+          }
+          notifyFormListeners();
+        };
+        const readForm = (forms) => {
+          try {
+            return typeof forms?.get === 'function' ? forms.get(CONFIG_ENTRY_ID) : undefined;
+          } catch {
+            return undefined;
+          }
+        };
+        setFormSource(readForm(typeof ctx.get === 'function' ? ctx.get('configForms') : ctx.configForms));
+        ctx.inject?.(['configForms'], (formsCtx) => {
+          setFormSource(readForm(formsCtx?.configForms));
+          return () => setFormSource(undefined);
+        });
+        ctx.effect(() => () => {
+          if (typeof formUpstreamOff === 'function') {
+            try { formUpstreamOff(); } catch { /* contained */ }
+            formUpstreamOff = undefined;
+          }
+        }, 'llm-stats: configForms subscription');
+        const formSourceFace = {
+          hasSource: () => formSource !== undefined && formSource !== null && typeof formSource.mutate === 'function',
+          getSnapshot: () => readSnapshot(formSource),
+          subscribe: (listener) => {
+            formListeners.add(listener);
+            return () => { formListeners.delete(listener); };
+          },
+          mutate: (ops, revision) => {
+            if (formSource === undefined || typeof formSource.mutate !== 'function') return Promise.resolve(false);
+            return formSource.mutate(ops, revision);
+          },
+        };
+
         // `slots.inject` rather than a bare `register`: the slot owners
-        // (ui-layout `main`, ui-sidebar `sidebar.panellist`) declare their
-        // slots when they mount, which can follow this activation.
+        // (ui-layout `main`, ui-sidebar `sidebar.panellist`, plugin-manager
+        // `plugins.bundle.config`) declare their slots when they mount, which
+        // can follow this activation.
         ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, () => h(LlmStatsPanel, { connection: ctx.connection, ctx })));
-        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, label: zh.panelTitle, order: PANEL_ORDER }, PanelIcon));
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: PACKAGE,
+          locale: NS,
+          inject: () => ({ formSource: formSourceFace, ctx }),
+        }, LlmStatsSettingsPanel));
+
+        // Reactive sidebar entry: fail open (visible) unless the live snapshot
+        // explicitly sets `showInSidebar === false`.
+        ctx.effect(() => {
+          let dispose = null;
+          const registerSidebar = () => {
+            let inner;
+            let outer;
+            outer = ctx.slots.inject('sidebar.panellist', () => {
+              inner = ctx.slots.register({
+                name: 'sidebar.panellist',
+                id: PANEL_ID,
+                label: zh.panelTitle,
+                order: PANEL_ORDER,
+              }, PanelIcon);
+              return inner;
+            });
+            return () => {
+              for (const fn of [outer, inner]) {
+                if (typeof fn === 'function') {
+                  try { fn(); } catch { /* contained */ }
+                }
+              }
+            };
+          };
+          const evaluate = () => {
+            let want = true;
+            try {
+              const snap = readSnapshot(formSourceFace);
+              if (snap !== undefined && snap !== null && snap.status !== 'loading' && snap.status !== 'error') {
+                want = snap.value?.showInSidebar !== false;
+              }
+            } catch {
+              want = true;
+            }
+            if (want && dispose === null) {
+              dispose = registerSidebar();
+            } else if (!want && dispose !== null) {
+              dispose();
+              dispose = null;
+            }
+          };
+          evaluate();
+          const unsubscribe = formSourceFace.subscribe(evaluate);
+          return () => {
+            if (typeof unsubscribe === 'function') unsubscribe();
+            if (dispose !== null) {
+              dispose();
+              dispose = null;
+            }
+          };
+        }, 'llm-stats: sidebar entry');
       }
 
       return { inject, apply };

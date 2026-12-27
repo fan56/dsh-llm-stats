@@ -1,6 +1,6 @@
 {
   "name": "@aiwayds/dsh-llm-stats",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Whole-machine LLM usage ledger: a /llm-stats report plus a sidebar usage panel.",
   "type": "module",
   "main": "lib/index.js",
@@ -81,7 +81,9 @@
       "inject": [
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-connection"
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   },

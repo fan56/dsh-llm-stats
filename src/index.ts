@@ -48,10 +48,13 @@ export interface Config {
   mode?: 'on' | 'off'
   /** Records older than this many days are dropped at compaction (default 365, min 7). */
   retentionDays?: number
+  /** Show the left-sidebar navigation entry (default `true`). */
+  showInSidebar?: boolean
 }
 
 const DEFAULT_RETENTION_DAYS = 365
 const MIN_RETENTION_DAYS = 7
+const DEFAULT_SHOW_IN_SIDEBAR = true
 /** First compaction after boot; the session-event path must never wait on it. */
 const FIRST_COMPACT_DELAY_MS = 60_000
 /** Cadence for later rounds. */
@@ -59,11 +62,21 @@ const COMPACT_INTERVAL_MS = 24 * 3_600_000
 
 /** Runtime schema for the plugin {@link Config} (loader-facing `Config` export). */
 export const Config = z.object({
-  mode: z.union([z.const('on'), z.const('off')]).default('on'),
-  retentionDays: z.number().step(1).min(MIN_RETENTION_DAYS).default(DEFAULT_RETENTION_DAYS),
+  mode: z.union([z.const('on'), z.const('off')]).default('on').volatile(),
+  retentionDays: z.number().step(1).min(MIN_RETENTION_DAYS).default(DEFAULT_RETENTION_DAYS).volatile(),
+  showInSidebar: z.boolean().default(DEFAULT_SHOW_IN_SIDEBAR).volatile(),
 }) as unknown as z<Config>
 
-const CONFIG_KEYS: ReadonlySet<string> = new Set(['mode', 'retentionDays'])
+const CONFIG_KEYS: ReadonlySet<string> = new Set(['mode', 'retentionDays', 'showInSidebar'])
+
+/** Unwrap a schemastery volatile ref (`{ get() }` or `{ value }`) or return a plain value as-is. */
+function readLive<T>(v: T | { get(): T } | { readonly value: T }): T {
+  if (typeof v === 'object' && v !== null) {
+    if (typeof (v as { get?: unknown }).get === 'function') return (v as { get(): T }).get()
+    if ('value' in v) return (v as { readonly value: T }).value
+  }
+  return v as T
+}
 
 /**
  * Validate, default, and freeze the plugin configuration.
@@ -76,15 +89,19 @@ export function resolveConfig(config: Config | undefined): ResolvedConfig {
       if (!CONFIG_KEYS.has(key)) throw new Error(`dsh-llm-stats: config: unknown key "${key}"`)
     }
   }
-  const mode = config?.mode ?? 'on'
+  const mode = readLive(config?.mode) ?? 'on'
   if (mode !== 'on' && mode !== 'off') {
     throw new Error('dsh-llm-stats: mode must be "on" or "off"')
   }
-  const retentionDays = config?.retentionDays ?? DEFAULT_RETENTION_DAYS
+  const retentionDays = readLive(config?.retentionDays) ?? DEFAULT_RETENTION_DAYS
   if (!Number.isSafeInteger(retentionDays) || retentionDays < MIN_RETENTION_DAYS) {
     throw new Error(`dsh-llm-stats: retentionDays must be an integer >= ${MIN_RETENTION_DAYS}`)
   }
-  return Object.freeze({ mode, retentionDays })
+  const showInSidebar = readLive(config?.showInSidebar) ?? DEFAULT_SHOW_IN_SIDEBAR
+  if (typeof showInSidebar !== 'boolean') {
+    throw new Error('dsh-llm-stats: showInSidebar must be a boolean')
+  }
+  return Object.freeze({ mode, retentionDays, showInSidebar })
 }
 
 /** Non-serializable seams for deterministic tests. */
@@ -103,6 +120,23 @@ export interface Internals {
  */
 export function apply(ctx: Context, config: Config = {}, internals: Internals = {}): void {
   const policy = resolveConfig(config)
+  const liveMode = (): 'on' | 'off' => {
+    const v = readLive(config?.mode)
+    return v === 'on' || v === 'off' ? v : 'on'
+  }
+  const liveRetentionDays = (): number => {
+    const v = readLive(config?.retentionDays)
+    return typeof v === 'number' && Number.isSafeInteger(v) && v >= MIN_RETENTION_DAYS ? v : policy.retentionDays
+  }
+  const liveShowInSidebar = (): boolean => {
+    const v = readLive(config?.showInSidebar)
+    return typeof v === 'boolean' ? v : (policy.showInSidebar ?? DEFAULT_SHOW_IN_SIDEBAR)
+  }
+  const livePolicy = (): ResolvedConfig => ({
+    mode: liveMode(),
+    retentionDays: liveRetentionDays(),
+    showInSidebar: liveShowInSidebar(),
+  })
   const now = internals.now ?? Date.now
   const store = internals.createStore?.(resolveStoreDir()) ?? new StatsStore(resolveStoreDir(), { now })
   const fold = new SessionFold()
@@ -112,38 +146,39 @@ export function apply(ctx: Context, config: Config = {}, internals: Internals = 
   // never break a session — fold and append failures are swallowed. The
   // session's own route read seeds attribution across /reload, mid-session
   // mounts, and fold-state eviction (request/context logs only on change).
-  if (policy.mode === 'on') {
-    ctx.on('session/event', (session: Session, event: SessionEvent) => {
+  // Live `mode` is read per event so toggling recording in settings takes
+  // effect immediately without a restart.
+  ctx.on('session/event', (session: Session, event: SessionEvent) => {
+    if (liveMode() !== 'on') return
+    try {
+      let route: StepRoute | undefined
       try {
-        let route: StepRoute | undefined
-        try {
-          const rc = session.requestContext()
-          if (rc !== undefined) route = { provider: rc.provider, model: rc.model }
-        } catch {
-          // Event-driven attribution alone still works without the accessor.
-        }
-        const record = fold.fold(session.id, event, route)
-        if (record !== null) {
-          store.append(record)
-          ui.refresh()
-        }
+        const rc = session.requestContext()
+        if (rc !== undefined) route = { provider: rc.provider, model: rc.model }
       } catch {
-        // Never take the session down over statistics.
+        // Event-driven attribution alone still works without the accessor.
       }
-    })
-  }
+      const record = fold.fold(session.id, event, route)
+      if (record !== null) {
+        store.append(record)
+        ui.refresh()
+      }
+    } catch {
+      // Never take the session down over statistics.
+    }
+  })
 
   // Retention + dead-shard compaction: off the hot path, silent on failure.
   const compactor = setInterval(() => {
     try {
-      store.compact(policy.retentionDays)
+      store.compact(liveRetentionDays())
     } catch {
       // The next round retries.
     }
   }, COMPACT_INTERVAL_MS)
   const firstCompact = setTimeout(() => {
     try {
-      store.compact(policy.retentionDays)
+      store.compact(liveRetentionDays())
     } catch {
       // The next round retries.
     }
@@ -170,12 +205,12 @@ export function apply(ctx: Context, config: Config = {}, internals: Internals = 
       if (raw === '') {
         const records = store.readAll()
         const earliest = records.length > 0 ? Math.min(...records.map(r => r.t)) : null
-        return { kind: 'success', text: renderHelp(policy, { steps: records.length, earliest }) }
+        return { kind: 'success', text: renderHelp(livePolicy(), { steps: records.length, earliest }) }
       }
       if (raw === 'backfill') {
         const outcome = await runBackfill({
           store,
-          retentionDays: policy.retentionDays,
+          retentionDays: liveRetentionDays(),
           now,
           signal: invocation.signal,
         })
